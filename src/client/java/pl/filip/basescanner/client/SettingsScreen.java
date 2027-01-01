@@ -21,6 +21,17 @@ final class SettingsScreen extends UiScreen {
     }
 
     @Override
+    protected boolean closesWithToggleKey() {
+        return true;
+    }
+
+    @Override
+    protected void closeAll() {
+        scanner.saveSettings();
+        super.closeAll();
+    }
+
+    @Override
     public void onClose() {
         scanner.saveSettings();
         minecraft.gui.setScreen(parent);
@@ -47,29 +58,31 @@ final class SettingsScreen extends UiScreen {
         Settings s = scanner.settings;
         int left = x + 6, right = x + 160;
         toggle(g, left, y, "Skan", s.scanEnabled, () -> s.scanEnabled = !s.scanEnabled);
-        slider(g, left, y + 16, 150, "Moc skanera: " + s.scanMillis + " ms/tick", (s.scanMillis - 1) / 9.0,
+        slider(g, left, y + 15, 150, "Moc skanera: " + s.scanMillis + " ms/tick", (s.scanMillis - 1) / 9.0,
                 v -> s.scanMillis = 1 + (int) Math.round(v * 9));
-        slider(g, left, y + 38, 150, "Ponowny skan: " + s.rescanRadius + " chunków", (s.rescanRadius - 2) / 10.0,
+        slider(g, left, y + 37, 150, "Ponowny skan: " + s.rescanRadius + " chunków", (s.rescanRadius - 2) / 10.0,
                 v -> s.rescanRadius = 2 + (int) Math.round(v * 10));
-        button(g, left, y + 66, 150, "Przywróć ukryte spoty", false, scanner::unignoreAll);
-        button(g, left, y + 80, 150, "Usuń logout spoty", false, () -> {
+        toggle(g, left, y + 61, "Tryb debug", s.debug, () -> s.debug = !s.debug);
+        button(g, left, y + 78, 150, "Przywróć ukryte spoty", false, scanner::unignoreAll);
+        confirmButton(g, left, y + 92, 150, "Usuń logout spoty", () -> {
             scanner.logouts.clear();
             scanner.saveMarks();
         });
-        button(g, left, y + 94, 150, "Zapomnij skrzynie", false, () -> {
+        confirmButton(g, left, y + 106, 150, "Zapomnij skrzynie", () -> {
             scanner.chests.clear();
             scanner.saveChests();
         });
 
-        toggle(g, right, y, "Gracze na mapie", s.showPlayers, () -> s.showPlayers = !s.showPlayers);
-        toggle(g, right, y + 14, "Nicki graczy", s.playerNames, () -> s.playerNames = !s.playerNames);
-        toggle(g, right, y + 28, "Logout spoty", s.showLogouts, () -> s.showLogouts = !s.showLogouts);
-        toggle(g, right, y + 42, "Logouty w świecie", s.logoutsInWorld, () -> s.logoutsInWorld = !s.logoutsInWorld);
-        toggle(g, right, y + 56, "Ulubione w świecie", s.favoritesInWorld,
-                () -> s.favoritesInWorld = !s.favoritesInWorld);
-        toggle(g, right, y + 70, "Cieniowanie terenu", s.shading, () -> s.shading = !s.shading);
-        toggle(g, right, y + 84, "Siatka", s.grid, () -> s.grid = !s.grid);
-        toggle(g, right, y + 98, "Procenty na mapie", s.labels, () -> s.labels = !s.labels);
+        label(g, "Mapa (2D)", right, y + 2, 150, DIM);
+        toggle(g, right, y + 12, "Gracze", s.showPlayers, () -> s.showPlayers = !s.showPlayers);
+        toggle(g, right, y + 25, "Nicki graczy", s.playerNames, () -> s.playerNames = !s.playerNames);
+        toggle(g, right, y + 38, "Logout spoty", s.showLogouts, () -> s.showLogouts = !s.showLogouts);
+        toggle(g, right, y + 51, "Cieniowanie terenu", s.shading, () -> s.shading = !s.shading);
+        toggle(g, right, y + 64, "Siatka", s.grid, () -> s.grid = !s.grid);
+        toggle(g, right, y + 77, "Procenty na mapie", s.labels, () -> s.labels = !s.labels);
+        label(g, "W świecie (3D)", right, y + 94, 150, DIM);
+        toggle(g, right, y + 104, "Logout spoty", s.logoutsInWorld, () -> s.logoutsInWorld = !s.logoutsInWorld);
+        toggle(g, right, y + 117, "Ulubione", s.favoritesInWorld, () -> s.favoritesInWorld = !s.favoritesInWorld);
     }
 
     private void notifications(GuiGraphicsExtractor g, int x, int y) {

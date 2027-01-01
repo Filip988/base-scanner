@@ -34,6 +34,8 @@ public final class Settings {
     /** Typy, o ktorych nie powiadamiamy. */
     public final Set<String> mutedTypes = new HashSet<>();
     public int volume = 60;
+    /** Pokazuje w karcie spotu, skad wziela sie pozycja i punkty. */
+    public boolean debug = false;
     /** 0 = lewy gorny, 1 = prawy gorny, 2 = prawy dolny, 3 = lewy dolny. */
     public int corner = 1;
 
@@ -65,6 +67,7 @@ public final class Settings {
         s.showStructures = bool(p, "showStructures", s.showStructures);
         s.hideBroken = bool(p, "hideBroken", s.hideBroken);
         for (String t : p.getProperty("mutedTypes", "").split(",")) if (!t.isEmpty()) s.mutedTypes.add(t);
+        s.debug = bool(p, "debug", s.debug);
         s.volume = number(p, "volume", s.volume, 0, 100);
         s.corner = number(p, "corner", s.corner, 0, 3);
         try {
@@ -111,6 +114,7 @@ public final class Settings {
         p.setProperty("hideBroken", "" + hideBroken);
         p.setProperty("mutedTypes", String.join(",", mutedTypes));
         p.setProperty("volume", "" + volume);
+        p.setProperty("debug", "" + debug);
         p.setProperty("corner", "" + corner);
         Files.createDirectories(file.getParent());
         try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
@@ -132,7 +136,7 @@ public final class Settings {
         List<Finding> out = new ArrayList<>();
         for (Finding f : all) {
             if (f.signature().structure || f.confidence() < minConfidence || hiddenTypes.contains(f.signature().key)
-                    || ignored.contains(f.id())) continue;
+                    || f.isIgnored(ignored)) continue;
             if (hideBroken && f.status() == Finding.Status.BROKEN) continue;
             if (known && maxDistance < DISTANCE_UNLIMITED && Math.hypot(f.x() - px, f.z() - pz) > maxDistance) continue;
             out.add(f);

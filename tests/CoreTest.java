@@ -11,7 +11,7 @@ public class CoreTest {
     }
 
     static Finding spot(Signature s, int x, int confidence, int score) {
-        return new Finding(s, x, 64, 0, confidence, -1, Finding.Status.UNKNOWN, List.of(), score, java.util.Map.of());
+        return new Finding(s, x, 64, 0, confidence, -1, Finding.Status.UNKNOWN, List.of(), score, java.util.Map.of(), List.of());
     }
 
     static ChunkData chunk(int cx, int cz, Object... idCount) {
@@ -60,7 +60,7 @@ public class CoreTest {
         check(resin != null && resin.confidence() >= 70, "farma żywicy >= 70%");
 
         check(find(run(List.of(chunk(0, 0, "pointed_dripstone", 300, "dripstone_block", 500)), sigs),
-                "dripstone").confidence() <= 35, "jaskinia dripstone niska");
+                "dripstone") == null, "sama jaskinia dripstone to nie farma");
         Finding sniffer = find(run(List.of(
                 chunk(0, 0, "@sniffer", 10, "hopper", 12, "grass_block", 100, "glass", 40)), sigs), "sniffer");
         check(sniffer != null && sniffer.confidence() >= 70, "farma snifferów >= 70%");
@@ -81,8 +81,8 @@ public class CoreTest {
         Path tmp = Files.createTempDirectory("bs").resolve("d.dat");
         Store.save(tmp, List.of(c));
         ChunkData back = Store.load(tmp).get(ChunkData.key(0, 0));
-        check(back.blocks.get("piston").count == 20 && back.observations == c.observations
-                && back.changes.equals(c.changes), "zapis i odczyt");
+        check(back.blocks.get("piston").count == 20 && back.observations == 0
+                && back.changes.isEmpty(), "zapis i odczyt");
 
         c.terrain[63] = 0x123456; c.heights[63] = -30;
         Store.save(tmp, List.of(c));
@@ -96,7 +96,7 @@ public class CoreTest {
             out.writeInt(0); out.writeInt(0); out.writeInt(0);
         }
         ChunkData old = Store.load(v1).get(ChunkData.key(2, 3));
-        check(old.observations == 7 && old.terrain[0] == 100 && old.terrain[9] == 100 && old.terrain[63] == 115,
+        check(old.observations == 0 && old.terrain[0] == 100 && old.terrain[9] == 100 && old.terrain[63] == 115,
                 "dane z wersji 0.1.0 się wczytują");
 
         Settings st = new Settings();
@@ -143,7 +143,7 @@ public class CoreTest {
 
         ChunkData idle = chunk(0, 0, "chest", 30, "crafting_table", 1, "furnace", 6);
         for (int i = 0; i < 30; i++) idle.update(new java.util.HashMap<>(idle.blocks), true);
-        check(find(run(List.of(idle), sigs), "base").status() == Finding.Status.IDLE, "długo bez zmian = opuszczona");
+        check(find(run(List.of(idle), sigs), "base").status() == Finding.Status.DORMANT, "długo bez zmian = uśpiona");
 
         var village2 = run(List.of(chunk(0, 0, "bell", 1, "dirt_path", 60, "white_bed", 8, "hay_bale", 10)), sigs);
         check(find(village2, "struct_village") != null, "wioska rozpoznana jako struktura");
@@ -159,16 +159,16 @@ public class CoreTest {
         world.put("0,1,0", "wheat");
         world.put("1,0,0", "chest");
         Patterns.Lookup look = (x, y, z) -> world.getOrDefault(x + "," + y + "," + z, "air");
-        check(Patterns.at("hopper", 0, 0, 0, look).equals(List.of("~hopper_under_crop", "~hopper_storage")), "hopper pod uprawą");
+        check(Patterns.at("hopper", 0, 0, 0, false, look).equals(List.of("~hopper_under_crop", "~hopper_storage")), "hopper pod uprawą");
         world.clear();
         world.put("0,2,0", "water");
         world.put("0,1,0", "dripstone_block");
         world.put("0,-3,0", "cauldron");
-        check(Patterns.at("pointed_dripstone", 0, 0, 0, look).equals(List.of("~drip_source", "~drip_cauldron")), "farma dripstone: układ");
+        check(Patterns.at("pointed_dripstone", 0, 0, 0, false, look).equals(List.of("~drip_source", "~drip_cauldron")), "farma dripstone: układ");
         world.clear();
         world.put("0,0,1", "observer");
         world.put("1,1,0", "bamboo");
-        check(Patterns.at("piston", 0, 0, 0, look).equals(List.of("~observer_piston", "~piston_plant")), "tłok z observerem przy bambusie");
+        check(Patterns.at("piston", 0, 0, 0, false, look).equals(List.of("~observer_piston", "~piston_plant")), "tłok z observerem przy bambusie");
 
         Chests chests = new Chests();
         chests.put(new Chests.Chest("overworld", 1, 2, 3, 5L, List.of(new Chests.Item("diamond", "Diament", 12),

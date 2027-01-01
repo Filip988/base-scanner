@@ -13,6 +13,9 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.client.KeyMapping;
 
 public class BaseScannerClient implements ClientModInitializer {
+    /** Klawisz otwierajacy i zamykajacy mape. */
+    static KeyMapping openKey;
+
     @Override
     public void onInitializeClient() {
         Scanner scanner = new Scanner();
@@ -24,7 +27,7 @@ public class BaseScannerClient implements ClientModInitializer {
             if (level.isClientSide()) chestTracker.used(hit.getBlockPos());
             return InteractionResult.PASS;
         });
-        KeyMapping open = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.basescanner.open",
+        openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.basescanner.open",
                 InputConstants.Type.KEYBOARD, InputConstants.KEY_K, KeyMapping.Category.MISC));
 
         ClientChunkEvents.CHUNK_LOAD.register((level, chunk) ->
@@ -37,8 +40,8 @@ public class BaseScannerClient implements ClientModInitializer {
             chestTracker.tick(mc);
             hud.tick(mc);
             WorldMarkers.tick(mc, scanner);
-            while (open.consumeClick()) {
-                if (mc.level != null) mc.gui.setScreen(new MapScreen(scanner));
+            while (openKey.consumeClick()) {
+                if (mc.level != null && mc.gui.screen() == null) mc.gui.setScreen(new MapScreen(scanner));
             }
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {

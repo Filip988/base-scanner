@@ -12,8 +12,9 @@ jobs:
           distribution: 'microsoft'
       - name: testy logiki
         run: |
-          javac -encoding UTF-8 -d /tmp/test src/main/java/pl/filip/basescanner/core/*.java tests/CoreTest.java
+          javac -encoding UTF-8 -d /tmp/test src/main/java/pl/filip/basescanner/core/*.java tests/*.java
           java -cp /tmp/test CoreTest
+          java -cp /tmp/test ScenarioTest
       - name: budowanie
         run: bash ./gradlew build --no-daemon
       - uses: actions/upload-artifact@v7
