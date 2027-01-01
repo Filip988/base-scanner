@@ -1,0 +1,17 @@
+name: probe
+on:
+  push:
+    branches: [probe]
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '25', distribution: 'microsoft' }
+      - run: bash ./gradlew compileClientJava --no-daemon
+      - run: |
+          CP=$(find ~/.gradle .gradle -name '*.jar' | grep -iE 'minecraft|authlib' | grep -v sources | tr '\n' ':')
+          for c in net.minecraft.gizmos.Gizmos net.minecraft.gizmos.GizmoStyle net.minecraft.gizmos.TextGizmo 'net.minecraft.gizmos.TextGizmo$Style' net.minecraft.gizmos.GizmoProperties net.minecraft.client.multiplayer.PlayerInfo com.mojang.authlib.GameProfile net.minecraft.client.multiplayer.ClientPacketListener net.minecraft.client.Camera net.minecraft.client.renderer.LevelRenderer net.minecraft.client.renderer.GameRenderer net.minecraft.client.Minecraft net.minecraft.client.gui.GuiGraphicsExtractor net.minecraft.client.gui.screens.Screen net.minecraft.client.multiplayer.ClientLevel; do
+            echo "=== $c"; javap -cp "$CP" "$c" | grep -iE 'class|record|gizmo|cuboid|line|text|point|camera|online|profile|getPlayerInfo|players|public [^ ]+ (name|id)\(|position|yRot|xRot|pose\(|rotate|tooltip|extractBackground|extractBlurred|onClose|always|persist|fade' || true
+          done
