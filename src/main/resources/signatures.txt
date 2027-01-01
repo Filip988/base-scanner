@@ -1,3 +1,4 @@
+# wersja 3
 # Sygnatury wykrywania. Kopia laduje w config/basescanner/signatures.txt - mozna ja edytowac.
 # signal = bloki(|) min pelne waga   -> im blizej "pelne", tym wiecej punktow
 # entity = moby(|)  min pelne waga
@@ -26,6 +27,13 @@ penalty = sculk_shrieker|reinforced_deepslate 1 50
 penalty = end_portal_frame 1 40
 penalty = cobweb 8 25
 active = furnace|blast_furnace|smoker|hopper
+grief = fire|tnt 8
+penalty = prismarine_bricks 40 40
+penalty = purpur_block 30 40
+penalty = gilded_blackstone 3 45
+penalty = nether_bricks 100 40
+penalty = rail 6 15
+penalty = end_stone_bricks 40 30
 
 [resin]
 name = Farma żywicy
@@ -37,6 +45,8 @@ signal = hopper 1 10 25
 signal = piston|sticky_piston|observer|dispenser|redstone_wire 2 20 20
 built = hopper|piston|sticky_piston|observer|dispenser|redstone_wire
 active = resin_clump|creaking_heart|piston|sticky_piston
+signal = ~heart_row 4 24 15
+signal = ~observer_piston 2 12 8
 
 [sniffer]
 name = Farma snifferów
@@ -49,6 +59,8 @@ signal = *_fence|*_wall|*glass|*_fence_gate 8 60 10
 signal = torchflower_crop|pitcher_crop|torchflower|pitcher_plant 1 10 10
 built = hopper|*_fence|*_fence_gate|*glass|rail|powered_rail
 active = hopper|torchflower_crop|pitcher_crop
+signal = ~hopper_storage 1 8 10
+residents = sniffer
 
 [dripstone]
 name = Farma dripstone
@@ -61,6 +73,8 @@ signal = hopper 1 12 20
 signal = cauldron|lava_cauldron|water_cauldron 2 30 15
 built = piston|sticky_piston|observer|hopper|cauldron|lava_cauldron
 active = pointed_dripstone|piston|sticky_piston|lava_cauldron|water_cauldron
+signal = ~drip_source 4 40 20
+signal = ~drip_cauldron 2 20 15
 
 [froglight]
 name = Farma froglightów
@@ -74,6 +88,8 @@ signal = *glass|*_slab|*_trapdoor 20 100 10
 signal = piston|observer|redstone_wire|powered_rail 2 20 10
 built = hopper|piston|observer|redstone_wire|powered_rail|*glass|*_trapdoor
 active = hopper|piston
+residents = frog
+signal = ~hopper_storage 1 8 8
 
 [bamboo]
 name = Farma bambusa
@@ -87,6 +103,8 @@ signal = hopper|hopper_minecart 1 16 20
 signal = redstone_wire|powered_rail 2 30 10
 built = piston|sticky_piston|observer|hopper
 active = bamboo|piston|sticky_piston|observer
+signal = ~piston_plant 4 40 20
+signal = ~observer_piston 2 20 10
 
 [kelp]
 name = Farma kelpu
@@ -100,6 +118,8 @@ signal = hopper 1 16 20
 signal = *glass 8 100 10
 built = piston|sticky_piston|observer|hopper
 active = kelp|kelp_plant|piston|sticky_piston|observer
+signal = ~piston_plant 4 40 20
+signal = ~observer_piston 2 20 10
 
 [bonemeal]
 name = Farma mączki kostnej
@@ -113,6 +133,7 @@ signal = dispenser 1 6 15
 signal = piston|sticky_piston|observer 2 20 15
 built = hopper|dispenser|piston
 active = composter|moss_block|piston
+signal = ~hopper_storage 1 8 10
 
 [raid]
 name = Farma rajdów / totemów
@@ -128,6 +149,7 @@ signal = redstone_wire|piston|sticky_piston|dispenser|observer 2 20 10
 penalty = bell 1 30
 built = hopper|dispenser|piston|redstone_wire
 active = hopper|redstone_wire|dispenser
+signal = ~hopper_storage 1 8 8
 
 [spawner]
 name = Farma na spawnerze
@@ -152,6 +174,8 @@ signal = farmland|water|soul_sand 16 150 10
 penalty = bell 1 35
 built = hopper|piston|sticky_piston|observer|dispenser
 active = wheat|carrots|potatoes|beetroots|nether_wart|sugar_cane|cactus|piston
+signal = ~hopper_under_crop 4 40 20
+signal = ~piston_plant 2 30 10
 
 [iron]
 name = Farma żelaza
@@ -167,3 +191,113 @@ signal = *glass|*_slab 20 100 10
 penalty = bell 1 40
 built = hopper
 active = hopper
+residents = villager
+signal = ~hopper_storage 1 6 10
+
+# --- struktury swiata (rozpoznawane po blokach) ---
+[struct_village]
+name = Wioska
+color = E0A84E
+structure = true
+dimension = overworld
+require = bell 1
+signal = bell 1 2 35
+signal = dirt_path 10 60 35
+signal = *_bed 2 10 15
+signal = composter|hay_bale 1 8 15
+
+[struct_trial]
+name = Trial chambers
+color = E8743B
+structure = true
+dimension = overworld
+require = trial_spawner|vault 2
+signal = trial_spawner 1 4 70
+signal = vault 1 3 30
+
+[struct_stronghold]
+name = Stronghold
+color = 45C48C
+structure = true
+dimension = overworld
+require = end_portal_frame 4
+signal = end_portal_frame 4 12 99
+
+[struct_ancient]
+name = Ancient city
+color = 2B9CB0
+structure = true
+dimension = overworld
+require = reinforced_deepslate|sculk_shrieker 2
+signal = reinforced_deepslate 1 30 60
+signal = sculk_shrieker 1 6 45
+
+[struct_monument]
+name = Monument
+color = 3FD0C9
+structure = true
+dimension = overworld
+require = prismarine_bricks|dark_prismarine 100
+require = sea_lantern 4
+signal = prismarine_bricks|dark_prismarine 100 600 60
+signal = sea_lantern 4 20 40
+
+[struct_mineshaft]
+name = Mineshaft
+color = B08968
+structure = true
+dimension = overworld
+require = rail 4
+require = cobweb 3
+require = oak_fence|dark_oak_fence 5
+signal = rail 4 30 35
+signal = cobweb 3 25 35
+signal = oak_fence|dark_oak_fence 5 40 25
+
+[struct_desert]
+name = Świątynia pustynna
+color = F2D680
+structure = true
+dimension = overworld
+require = tnt 6
+require = chiseled_sandstone 3
+signal = tnt 6 9 50
+signal = chiseled_sandstone 3 10 40
+
+[struct_mansion]
+name = Dwór
+color = 8D6E53
+structure = true
+dimension = overworld
+require = dark_oak_planks 600
+require = cobblestone 200
+signal = dark_oak_planks 600 2500 60
+signal = cobblestone 200 1200 25
+
+[struct_fortress]
+name = Twierdza Netheru
+color = A0413E
+structure = true
+dimension = the_nether
+require = nether_bricks 150
+require = nether_brick_fence 5
+signal = nether_bricks 150 800 60
+signal = nether_brick_fence 5 40 35
+
+[struct_bastion]
+name = Bastion
+color = C9B458
+structure = true
+dimension = the_nether
+require = gilded_blackstone 3
+require = polished_blackstone_bricks 50
+signal = gilded_blackstone 3 15 45
+signal = polished_blackstone_bricks 50 400 45
+
+[struct_endcity]
+name = End city
+color = C98BD0
+structure = true
+dimension = the_end
+require = purpur_block|purpur_pillar 40
+signal = purpur_block|purpur_pillar 40 300 90

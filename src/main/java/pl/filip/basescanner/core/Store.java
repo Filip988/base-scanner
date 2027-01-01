@@ -7,7 +7,7 @@ import java.util.zip.*;
 
 /** Zapis danych jednego wymiaru (binarny, skompresowany). */
 public final class Store {
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     public static void save(Path file, Collection<ChunkData> chunks) throws IOException {
         Files.createDirectories(file.getParent());
@@ -34,6 +34,8 @@ public final class Store {
                 }
                 writeMap(out, c.entities);
                 writeMap(out, c.changes);
+                writeMap(out, c.peak);
+                writeMap(out, c.peakEntities);
             }
         }
         Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
@@ -73,6 +75,13 @@ public final class Store {
                 }
                 readMap(in, c.entities);
                 readMap(in, c.changes);
+                if (version >= 3) {
+                    readMap(in, c.peak);
+                    readMap(in, c.peakEntities);
+                } else {
+                    c.blocks.forEach((id, s) -> c.peak.put(id, s.count));
+                    c.peakEntities.putAll(c.entities);
+                }
                 result.put(ChunkData.key(c.cx, c.cz), c);
             }
         }

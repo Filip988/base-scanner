@@ -6,6 +6,10 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.client.KeyMapping;
 
 public class BaseScannerClient implements ClientModInitializer {
@@ -13,6 +17,13 @@ public class BaseScannerClient implements ClientModInitializer {
     public void onInitializeClient() {
         Scanner scanner = new Scanner();
         Players players = new Players(scanner);
+        ChestTracker chestTracker = new ChestTracker(scanner);
+        Hud hud = new Hud(scanner);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("basescanner", "hud"), hud::draw);
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (level.isClientSide()) chestTracker.used(hit.getBlockPos());
+            return InteractionResult.PASS;
+        });
         KeyMapping open = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.basescanner.open",
                 InputConstants.Type.KEYBOARD, InputConstants.KEY_K, KeyMapping.Category.MISC));
 
@@ -23,6 +34,8 @@ public class BaseScannerClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             scanner.tick(mc);
             players.tick(mc);
+            chestTracker.tick(mc);
+            hud.tick(mc);
             WorldMarkers.tick(mc, scanner);
             while (open.consumeClick()) {
                 if (mc.level != null) mc.gui.setScreen(new MapScreen(scanner));

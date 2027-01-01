@@ -18,8 +18,10 @@ final class WorldMarkers {
         if (mc.level == null || mc.player == null) return;
         boolean logouts = scanner.settings.showLogouts && scanner.settings.logoutsInWorld;
         boolean favorites = scanner.settings.favoritesInWorld;
-        if (!logouts && !favorites) return;
+        if (!logouts && !favorites && scanner.target == null) return;
         try (var collection = mc.collectPerTickGizmos()) {
+            Mark target = scanner.target;
+            if (target != null) draw(mc, scanner, target, "Cel: " + target.name(), 0xFF00E5FF, 12);
             if (logouts) {
                 for (Mark m : scanner.logouts) draw(mc, scanner, m, "Logout: " + m.name(), 0xFFFF5555, 1.8);
             }

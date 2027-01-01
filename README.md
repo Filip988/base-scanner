@@ -5,7 +5,7 @@ Mod kliencki: podczas eksploracji szuka baz i farm i pokazuje je na mapie. Klawi
 ## Skąd wziąć .jar
 1. Zakładka **Actions** w tym repozytorium, ostatni przebieg **build** z zielonym znaczkiem.
 2. Na dole, w sekcji **Artifacts**, pobierz `basescanner` i rozpakuj.
-3. Plik `basescanner-0.2.0.jar` wrzuć do `.minecraft/mods` razem z **Fabric API dla 26.3**
+3. Plik `basescanner-0.3.0.jar` wrzuć do `.minecraft/mods` razem z **Fabric API dla 26.3**
    (wcześniej zainstaluj Fabric Loader dla 26.3).
 
 ## Obsługa
@@ -19,6 +19,15 @@ Mod kliencki: podczas eksploracji szuka baz i farm i pokazuje je na mapie. Klawi
 - **Pewność** to punktacja poszlak, nie zmierzone prawdopodobieństwo.
 - **Działa** rośnie, gdy w trakcie obserwacji coś się zmienia. Postój chwilę w pobliżu.
 - Moby są widoczne tylko z bliska, więc farmy z mobami dostają pełną ocenę dopiero z niedaleka.
+
+## Nowości w 0.3.0
+- zakładka **Struktury** (romby na mapie), domyślnie wyłączona
+- statusy: aktywna/działa, opuszczona/nie pracuje, zniszczona/uszkodzona, nie wiadomo
+- **Prowadź**: strzałka i odległość na ekranie
+- **Skrzynie**: wyszukiwarka po zawartości skrzyń, które sam otworzysz
+- własne nazwy i notatki ulubionych (**Edytuj**)
+- **Trafione / Błąd**: oceny trafiają do `config/basescanner/oceny.tsv` (bez adresu serwera i współrzędnych)
+- okienka powiadomień: róg, głośność i typy w **Opcje > Powiadomienia**
 
 Progi można zmieniać w `config/basescanner/signatures.txt`.
 

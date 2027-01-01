@@ -17,6 +17,9 @@ public final class ChunkData {
     public final int cx, cz;
     public Map<String, Stat> blocks = new HashMap<>();
     public final Map<String, Integer> entities = new HashMap<>();
+    /** Najwiecej, ile kiedykolwiek widzielismy - do wykrywania zniszczen. */
+    public final Map<String, Integer> peak = new HashMap<>();
+    public final Map<String, Integer> peakEntities = new HashMap<>();
     /** Ile razy zaobserwowalismy zmiane danego bloku. */
     public final Map<String, Integer> changes = new HashMap<>();
     /** Ile kolejnych skanow (czyli ile czasu) obserwowalismy chunk. */
@@ -42,12 +45,14 @@ public final class ChunkData {
             observations++;
         }
         blocks = fresh;
+        fresh.forEach((id, s) -> peak.merge(id, s.count, Math::max));
     }
 
     /** Moby widac tylko z bliska: z daleka nie kasujemy tego, co juz widzielismy. */
     public void updateEntities(Map<String, Integer> fresh, boolean close) {
         if (close) entities.clear();
         fresh.forEach((id, n) -> entities.merge(id, n, Math::max));
+        fresh.forEach((id, n) -> peakEntities.merge(id, n, Math::max));
     }
 
     public static long key(int cx, int cz) { return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL); }

@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
 
 import net.fabricmc.loader.api.FabricLoader;
@@ -46,6 +48,9 @@ final class Scanner {
     final List<Mark> favorites = new ArrayList<>();
     final List<Mark> logouts = new ArrayList<>();
     private final Set<String> notified = new HashSet<>();
+    final Chests chests = new Chests();
+    /** Cel prowadzenia (strzalka na ekranie); null = brak. */
+    Mark target;
     private int ticks;
 
     Scanner() {
@@ -62,8 +67,15 @@ final class Scanner {
                 Files.writeString(file, builtin);
                 return Signature.parse(builtin);
             }
+            String current = Files.readString(file);
+            // stary plik nie zawiera nowych regul: odkladamy go i zapisujemy aktualny
+            if (!current.startsWith(builtin.substring(0, builtin.indexOf('\n')).strip())) {
+                Files.copy(file, dir.resolve("signatures.old.txt"), StandardCopyOption.REPLACE_EXISTING);
+                Files.writeString(file, builtin);
+                return Signature.parse(builtin);
+            }
             try {
-                return Signature.parse(Files.readString(file));
+                return Signature.parse(current);
             } catch (RuntimeException e) {
                 LOG.error("Blad w {}, uzywam wbudowanych sygnatur", file, e);
                 return Signature.parse(builtin);
@@ -122,6 +134,10 @@ final class Scanner {
         return cached;
     }
 
+    private String blockId(int x, int y, int z) {
+        return BuiltInRegistries.BLOCK.getKey(level.getBlockState(new BlockPos(x, y, z)).getBlock()).getPath();
+    }
+
     private void scan(int cx, int cz) {
         LevelChunk chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, false);
         if (chunk == null) return;
@@ -136,8 +152,14 @@ final class Scanner {
             for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                 Optional<Info> info = classify(section.getBlockState(x, y, z));
                 if (info.isPresent()) {
-                    found.computeIfAbsent(info.get().id(), k -> new ChunkData.Stat())
-                            .add(cx * 16 + x, baseY + y, cz * 16 + z, info.get().hash());
+                    int wx = cx * 16 + x, wy = baseY + y, wz = cz * 16 + z;
+                    String id = info.get().id();
+                    found.computeIfAbsent(id, k -> new ChunkData.Stat()).add(wx, wy, wz, info.get().hash());
+                    if (Patterns.triggers(id)) {
+                        for (String pattern : Patterns.at(id, wx, wy, wz, this::blockId)) {
+                            found.computeIfAbsent(pattern, k -> new ChunkData.Stat()).add(wx, wy, wz, 0);
+                        }
+                    }
                 }
             }
         }
@@ -177,7 +199,7 @@ final class Scanner {
         }
     }
 
-    /** Komunikat nad paskiem, gdy w poblizu pojawi sie nowy mocny wynik. */
+    /** Okienko w rogu dla kazdego nowego mocnego wyniku w poblizu. */
     private void notifyNew(Minecraft mc) {
         int px = mc.player.blockPosition().getX() >> 4, pz = mc.player.blockPosition().getZ() >> 4;
         List<ChunkData> near = new ArrayList<>();
@@ -185,15 +207,43 @@ final class Scanner {
             ChunkData c = data.get(ChunkData.key(px + dx, pz + dz));
             if (c != null) near.add(c);
         }
-        Finding announce = null;
-        for (Finding f : Detector.detect(near, signatures)) {
-            if (f.confidence() < settings.notifyConfidence || settings.hiddenTypes.contains(f.signature().key)
-                    || ignored.contains(f.id())) continue;
-            if (notified.add(f.id()) && announce == null) announce = f;
+        for (Finding f : Detector.detect(near, signatures, dimension)) {
+            if (f.signature().structure || f.confidence() < settings.notifyConfidence
+                    || settings.hiddenTypes.contains(f.signature().key)
+                    || settings.mutedTypes.contains(f.signature().key)
+                    || (settings.hideBroken && f.status() == Finding.Status.BROKEN)
+                    || ignored.contains(f.id()) || !notified.add(f.id())) continue;
+            Hud.toast(f.signature().name + " " + f.confidence() + "%",
+                    "X " + f.x() + "  Z " + f.z() + "  " + f.statusName(), f.signature().color);
         }
-        if (announce != null) {
-            mc.player.sendOverlayMessage(Component.literal("Base Scanner: " + announce.signature().name + " "
-                    + announce.confidence() + "% (" + announce.x() + " " + announce.z() + ")"));
+    }
+
+    // --- prowadzenie i ocena ---
+
+    void guideTo(String dim, String name, int color, int x, int y, int z) {
+        target = new Mark(dim, "target", name, color, x, y, z, 0, System.currentTimeMillis());
+    }
+
+    /** Dopisuje ocene trafienia do pliku, ktory mozna wyslac autorowi (bez adresu serwera i wspolrzednych). */
+    void feedback(Finding f, boolean correct) {
+        StringJoiner counts = new StringJoiner(",");
+        f.counts().forEach((id, n) -> counts.add(id + "=" + n));
+        String line = String.join("\t", correct ? "TRAFIONE" : "BLAD", f.signature().key, "" + f.confidence(),
+                "" + f.activity(), f.status().name(), counts.toString()) + "\n";
+        try {
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve("oceny.tsv"), line, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            LOG.warn("Nie mozna zapisac oceny", e);
+        }
+    }
+
+    void saveChests() {
+        if (worldDir == null) return;
+        try {
+            chests.save(worldDir.resolve("chests.tsv"));
+        } catch (IOException e) {
+            LOG.warn("Nie mozna zapisac skrzyn", e);
         }
     }
 
@@ -229,6 +279,8 @@ final class Scanner {
         favorites.clear();
         logouts.clear();
         notified.clear();
+        chests.clear();
+        target = null;
         if (next == null) { worldDir = null; return; }
 
         String server = "nieznany";
@@ -239,6 +291,7 @@ final class Scanner {
         data = load(dimension);
         favorites.addAll(Mark.load(worldDir.resolve("favorites.tsv")));
         logouts.addAll(Mark.load(worldDir.resolve("logouts.tsv")));
+        chests.load(worldDir.resolve("chests.tsv"));
         try {
             Path file = worldDir.resolve("ignored.txt");
             if (Files.exists(file)) ignored.addAll(Files.readAllLines(file));

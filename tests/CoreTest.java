@@ -10,17 +10,26 @@ public class CoreTest {
         if (!ok) failures++;
     }
 
+    static Finding spot(Signature s, int x, int confidence, int score) {
+        return new Finding(s, x, 64, 0, confidence, -1, Finding.Status.UNKNOWN, List.of(), score, java.util.Map.of());
+    }
+
     static ChunkData chunk(int cx, int cz, Object... idCount) {
         ChunkData c = new ChunkData(cx, cz);
         for (int i = 0; i < idCount.length; i += 2) {
             String id = (String) idCount[i];
             int n = (Integer) idCount[i + 1];
-            if (id.startsWith("@")) { c.entities.put(id.substring(1), n); continue; }
+            if (id.startsWith("@")) { c.entities.put(id.substring(1), n); c.peakEntities.put(id.substring(1), n); continue; }
             ChunkData.Stat s = new ChunkData.Stat();
             for (int k = 0; k < n; k++) s.add(cx * 16 + 8, 64, cz * 16 + 8, 1);
             c.blocks.put(id, s);
+            c.peak.put(id, n);
         }
         return c;
+    }
+
+    static List<Finding> run(java.util.Collection<ChunkData> chunks, List<Signature> sigs) {
+        return Detector.detect(chunks, sigs, "overworld");
     }
 
     static Finding find(List<Finding> all, String key) {
@@ -29,45 +38,45 @@ public class CoreTest {
 
     public static void main(String[] args) throws Exception {
         List<Signature> sigs = Signature.parse(Files.readString(Path.of("src/main/resources/signatures.txt")));
-        check(sigs.size() == 12, "wczytano 12 sygnatur (" + sigs.size() + ")");
+        check(sigs.size() == 23 && sigs.stream().filter(x -> x.structure).count() == 11, "wczytano 23 sygnatury (" + sigs.size() + ")");
 
-        var base = Detector.detect(List.of(
+        var base = run(List.of(
                 chunk(0, 0, "chest", 20, "red_bed", 2, "crafting_table", 1, "furnace", 4),
                 chunk(1, 0, "shulker_box", 3, "red_shulker_box", 3, "ender_chest", 1, "enchanting_table", 1)), sigs);
         Finding b = find(base, "base");
         check(b != null && b.confidence() >= 60, "duża baza >= 60%: " + (b == null ? "brak" : b.confidence()));
         check(base.stream().filter(f -> f.signature().key.equals("base")).count() == 1, "sąsiednie chunki to jedna baza");
 
-        Finding village = find(Detector.detect(List.of(
+        Finding village = find(run(List.of(
                 chunk(0, 0, "chest", 2, "white_bed", 3, "bell", 1, "@villager", 6)), sigs), "base");
         check(village == null || village.confidence() < 25, "wioska nie udaje bazy");
 
-        check(find(Detector.detect(List.of(chunk(0, 0, "creaking_heart", 2, "resin_clump", 4)), sigs), "resin") == null,
+        check(find(run(List.of(chunk(0, 0, "creaking_heart", 2, "resin_clump", 4)), sigs), "resin") == null,
                 "naturalny pale garden to nie farma");
-        Finding wild = find(Detector.detect(List.of(chunk(0, 0, "creaking_heart", 8, "resin_clump", 10)), sigs), "resin");
+        Finding wild = find(run(List.of(chunk(0, 0, "creaking_heart", 8, "resin_clump", 10)), sigs), "resin");
         check(wild == null || wild.confidence() <= 35, "bez śladów budowania max 35%");
-        Finding resin = find(Detector.detect(List.of(
+        Finding resin = find(run(List.of(
                 chunk(0, 0, "creaking_heart", 24, "hopper", 8, "piston", 12, "resin_clump", 10)), sigs), "resin");
         check(resin != null && resin.confidence() >= 70, "farma żywicy >= 70%");
 
-        check(find(Detector.detect(List.of(chunk(0, 0, "pointed_dripstone", 300, "dripstone_block", 500)), sigs),
+        check(find(run(List.of(chunk(0, 0, "pointed_dripstone", 300, "dripstone_block", 500)), sigs),
                 "dripstone").confidence() <= 35, "jaskinia dripstone niska");
-        Finding sniffer = find(Detector.detect(List.of(
+        Finding sniffer = find(run(List.of(
                 chunk(0, 0, "@sniffer", 10, "hopper", 12, "grass_block", 100, "glass", 40)), sigs), "sniffer");
         check(sniffer != null && sniffer.confidence() >= 70, "farma snifferów >= 70%");
-        Finding frog = find(Detector.detect(List.of(
+        Finding frog = find(run(List.of(
                 chunk(0, 0, "@frog", 4, "@magma_cube", 5, "hopper", 10, "glass", 60)), sigs), "froglight");
         check(frog != null && frog.confidence() >= 60, "farma froglightów >= 60%");
-        check(find(Detector.detect(List.of(chunk(0, 0, "bamboo", 400)), sigs), "bamboo") == null,
+        check(find(run(List.of(chunk(0, 0, "bamboo", 400)), sigs), "bamboo") == null,
                 "las bambusowy to nie farma");
 
         ChunkData c = chunk(0, 0, "bamboo", 100, "piston", 20, "observer", 8, "hopper", 6);
-        check(find(Detector.detect(List.of(c), sigs), "bamboo").activity() == -1, "nowy obiekt: brak danych o działaniu");
+        check(find(run(List.of(c), sigs), "bamboo").activity() == -1, "nowy obiekt: brak danych o działaniu");
         for (int i = 0; i < 8; i++) {
             ChunkData next = chunk(0, 0, "bamboo", 100 + (i % 2) * 5, "piston", 20, "observer", 8, "hopper", 6);
             c.update(next.blocks, true);
         }
-        check(find(Detector.detect(List.of(c), sigs), "bamboo").activity() >= 50, "zmiany = działa");
+        check(find(run(List.of(c), sigs), "bamboo").activity() >= 50, "zmiany = działa");
 
         Path tmp = Files.createTempDirectory("bs").resolve("d.dat");
         Store.save(tmp, List.of(c));
@@ -93,9 +102,9 @@ public class CoreTest {
         Settings st = new Settings();
         st.minConfidence = 50;
         Signature bs = sigs.get(0);
-        Finding near = new Finding(bs, 10, 64, 0, 55, -1, List.of(), 100);
-        Finding far = new Finding(bs, 2000, 64, 0, 90, -1, List.of(), 900);
-        Finding weak = new Finding(bs, 0, 64, 0, 40, -1, List.of(), 400);
+        Finding near = spot(bs, 10, 55, 100);
+        Finding far = spot(bs, 2000, 90, 900);
+        Finding weak = spot(bs, 0, 40, 400);
         var input = List.of(near, far, weak);
         check(st.apply(input, Set.of(), 0, 0).equals(List.of(far, near)), "filtr pewności i sortowanie");
         st.maxDistance = 500;
@@ -120,10 +129,67 @@ public class CoreTest {
         check(read.sameSpot("overworld", "base", 30, -20) && !read.sameSpot("the_nether", "base", 10, -20),
                 "ulubiony rozpoznaje swój spot");
 
+        // zniszczenia: baza, ktora stracila skrzynie
+        ChunkData looted = chunk(0, 0, "chest", 30, "crafting_table", 1, "furnace", 6, "red_bed", 2, "shulker_box", 5);
+        looted.update(new java.util.HashMap<>(chunk(0, 0, "chest", 2, "furnace", 1).blocks), true);
+        Finding broken = find(run(List.of(looted), sigs), "base");
+        check(broken != null && broken.status() == Finding.Status.BROKEN, "ograbiona baza = zniszczona");
+        looted.update(new java.util.HashMap<>(), true);
+        broken = find(run(List.of(looted), sigs), "base");
+        check(broken != null && broken.status() == Finding.Status.BROKEN && broken.confidence() > 40,
+                "całkiem rozwalona baza nadal widoczna");
+        Finding intact = find(run(List.of(chunk(0, 0, "chest", 30, "crafting_table", 1, "furnace", 6)), sigs), "base");
+        check(intact.status() == Finding.Status.UNKNOWN, "cała baza bez obserwacji: nie wiadomo");
+
+        ChunkData idle = chunk(0, 0, "chest", 30, "crafting_table", 1, "furnace", 6);
+        for (int i = 0; i < 30; i++) idle.update(new java.util.HashMap<>(idle.blocks), true);
+        check(find(run(List.of(idle), sigs), "base").status() == Finding.Status.IDLE, "długo bez zmian = opuszczona");
+
+        var village2 = run(List.of(chunk(0, 0, "bell", 1, "dirt_path", 60, "white_bed", 8, "hay_bale", 10)), sigs);
+        check(find(village2, "struct_village") != null, "wioska rozpoznana jako struktura");
+        Settings ss = new Settings();
+        check(ss.structures(village2, 0, 0).isEmpty(), "struktury domyślnie wyłączone");
+        ss.showStructures = true;
+        ss.minConfidence = 0;
+        check(ss.structures(village2, 0, 0).size() == 1 && ss.apply(village2, Set.of(), 0, 0).stream()
+                .noneMatch(f -> f.signature().structure), "struktury osobno od spotów");
+
+        // uklady blokow
+        var world = new java.util.HashMap<String, String>();
+        world.put("0,1,0", "wheat");
+        world.put("1,0,0", "chest");
+        Patterns.Lookup look = (x, y, z) -> world.getOrDefault(x + "," + y + "," + z, "air");
+        check(Patterns.at("hopper", 0, 0, 0, look).equals(List.of("~hopper_under_crop", "~hopper_storage")), "hopper pod uprawą");
+        world.clear();
+        world.put("0,2,0", "water");
+        world.put("0,1,0", "dripstone_block");
+        world.put("0,-3,0", "cauldron");
+        check(Patterns.at("pointed_dripstone", 0, 0, 0, look).equals(List.of("~drip_source", "~drip_cauldron")), "farma dripstone: układ");
+        world.clear();
+        world.put("0,0,1", "observer");
+        world.put("1,1,0", "bamboo");
+        check(Patterns.at("piston", 0, 0, 0, look).equals(List.of("~observer_piston", "~piston_plant")), "tłok z observerem przy bambusie");
+
+        Chests chests = new Chests();
+        chests.put(new Chests.Chest("overworld", 1, 2, 3, 5L, List.of(new Chests.Item("diamond", "Diament", 12),
+                new Chests.Item("dirt", "Ziemia", 64))));
+        chests.put(new Chests.Chest("overworld", 9, 2, 3, 6L, List.of(new Chests.Item("diamond", "Diament", 30))));
+        Path cf = Files.createTempDirectory("bs").resolve("chests.tsv");
+        chests.save(cf);
+        Chests again = new Chests();
+        again.load(cf);
+        var found = again.search("diam", "overworld");
+        check(found.size() == 2 && found.get(0).count() == 30 && found.get(1).count() == 12, "wyszukiwanie w skrzyniach");
+        check(again.search("ziemia", "overworld").size() == 1 && again.search("diam", "the_end").isEmpty(), "filtr nazwy i wymiaru");
+
+        Mark noted = mark.renamed("Moja", "uwaga na lawę");
+        Mark.save(mf, List.of(noted));
+        check(Mark.load(mf).get(0).note().equals("uwaga na lawę"), "notatka przy ulubionym");
+
         var many = new ArrayList<ChunkData>();
         for (int i = 0; i < 20000; i++) many.add(chunk(i % 200 * 2, i / 200 * 2, "chest", 2, "crafting_table", 1));
         long t = System.nanoTime();
-        Detector.detect(many, sigs);
+        run(many, sigs);
         long ms = (System.nanoTime() - t) / 1_000_000;
         check(ms < 3000, "20 000 chunków w " + ms + " ms");
 

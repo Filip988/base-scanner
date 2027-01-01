@@ -50,8 +50,16 @@ abstract class UiScreen extends Screen {
         g.text(font, font.plainSubstrByWidth(text, maxWidth), x, y, color, false);
     }
 
+    /** Prostokat z lekko scietymi rogami. */
+    protected void card(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+        g.fill(x + 1, y, x + w - 1, y + h, color);
+        g.fill(x, y + 1, x + 1, y + h - 1, color);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
+    }
+
     protected void button(GuiGraphicsExtractor g, int x, int y, int w, String text, boolean active, Runnable action) {
-        g.fill(x, y, x + w, y + 12, over(x, y, w, 12) ? HOVER : active ? ON : CARD);
+        card(g, x, y, w, 12, over(x, y, w, 12) ? HOVER : active ? ON : CARD);
+        if (active) g.fill(x + 2, y + 11, x + w - 2, y + 12, 0xFF55D98F);
         label(g, text, x + Math.max(3, (w - font.width(text)) / 2), y + 2, w - 5, TEXT);
         clickable(x, y, w, 12, action);
     }
@@ -94,6 +102,8 @@ abstract class UiScreen extends Screen {
                 return true;
             }
         }
+        // pola tekstowe i inne widzety gry
+        if (super.mouseClicked(event, doubleClick)) return true;
         clickedElsewhere(event.x(), event.y());
         return true;
     }
@@ -101,7 +111,7 @@ abstract class UiScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (held != null) drag(event.x());
-        else draggedElsewhere(dx, dy);
+        else if (!super.mouseDragged(event, dx, dy)) draggedElsewhere(dx, dy);
         return true;
     }
 
@@ -109,6 +119,7 @@ abstract class UiScreen extends Screen {
     public boolean mouseReleased(MouseButtonEvent event) {
         held = null;
         released();
+        super.mouseReleased(event);
         return true;
     }
 }

@@ -4,10 +4,15 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 
 import pl.filip.basescanner.core.Settings;
+import pl.filip.basescanner.core.Signature;
 
 final class SettingsScreen extends UiScreen {
+    private static final String[] CORNERS = {"lewy górny", "prawy górny", "prawy dolny", "lewy dolny"};
+    private static final int W = 316, H = 196;
+
     private final Screen parent;
     private final Scanner scanner;
+    private boolean notificationsTab;
 
     SettingsScreen(Screen parent, Scanner scanner) {
         super("Base Scanner - ustawienia");
@@ -28,44 +33,65 @@ final class SettingsScreen extends UiScreen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         beginFrame(mx, my);
+        int x = (width - W) / 2, y = Math.max(2, (height - H) / 2);
+        card(g, x, y, W, H, PANEL);
+        g.fill(x + 1, y, x + W - 1, y + 2, ACCENT);
+        button(g, x + 6, y + 6, 150, "Ogólne", !notificationsTab, () -> notificationsTab = false);
+        button(g, x + 160, y + 6, 150, "Powiadomienia", notificationsTab, () -> notificationsTab = true);
+        if (notificationsTab) notifications(g, x, y + 24);
+        else general(g, x, y + 24);
+        button(g, x + 83, y + H - 16, 150, "Wróć", false, this::onClose);
+    }
+
+    private void general(GuiGraphicsExtractor g, int x, int y) {
         Settings s = scanner.settings;
-        int w = 316, h = 190, x = (width - w) / 2, y = Math.max(2, (height - h) / 2);
-        g.fill(x, y, x + w, y + h, PANEL);
-        g.fill(x, y, x + w, y + 2, ACCENT);
-        label(g, "Ustawienia", x + 8, y + 7, w, TEXT);
-
-        int left = x + 6, right = x + 160, row = y + 22;
-        label(g, "Skanowanie", left, row, 150, DIM);
-        label(g, "Mapa i świat", right, row, 150, DIM);
-        row += 11;
-        toggle(g, left, row, "Skan", s.scanEnabled, () -> s.scanEnabled = !s.scanEnabled);
-        toggle(g, right, row, "Gracze na mapie", s.showPlayers, () -> s.showPlayers = !s.showPlayers);
-        row += 14;
-        toggle(g, left, row, "Powiadomienia", s.notifications, () -> s.notifications = !s.notifications);
-        toggle(g, right, row, "Nicki graczy", s.playerNames, () -> s.playerNames = !s.playerNames);
-        row += 14;
-        slider(g, left, row, 150, "Powiadom od: " + s.notifyConfidence + "%", (s.notifyConfidence - 15) / 84.0,
-                v -> s.notifyConfidence = 15 + (int) Math.round(v * 84));
-        toggle(g, right, row, "Logout spoty", s.showLogouts, () -> s.showLogouts = !s.showLogouts);
-        toggle(g, right, row + 14, "Logouty w świecie", s.logoutsInWorld, () -> s.logoutsInWorld = !s.logoutsInWorld);
-        row += 22;
-        slider(g, left, row, 150, "Moc skanera: " + s.scanMillis + " ms/tick", (s.scanMillis - 1) / 9.0,
+        int left = x + 6, right = x + 160;
+        toggle(g, left, y, "Skan", s.scanEnabled, () -> s.scanEnabled = !s.scanEnabled);
+        slider(g, left, y + 16, 150, "Moc skanera: " + s.scanMillis + " ms/tick", (s.scanMillis - 1) / 9.0,
                 v -> s.scanMillis = 1 + (int) Math.round(v * 9));
-        toggle(g, right, row + 6, "Ulubione w świecie", s.favoritesInWorld,
-                () -> s.favoritesInWorld = !s.favoritesInWorld);
-        row += 22;
-        slider(g, left, row, 150, "Ponowny skan: " + s.rescanRadius + " chunków", (s.rescanRadius - 2) / 10.0,
+        slider(g, left, y + 38, 150, "Ponowny skan: " + s.rescanRadius + " chunków", (s.rescanRadius - 2) / 10.0,
                 v -> s.rescanRadius = 2 + (int) Math.round(v * 10));
-        toggle(g, right, row - 2, "Cieniowanie terenu", s.shading, () -> s.shading = !s.shading);
-        toggle(g, right, row + 12, "Siatka", s.grid, () -> s.grid = !s.grid);
-        toggle(g, right, row + 26, "Procenty na mapie", s.labels, () -> s.labels = !s.labels);
-
-        row = y + h - 32;
-        button(g, left, row, 150, "Przywróć ukryte spoty", false, scanner::unignoreAll);
-        button(g, left, row + 14, 150, "Usuń logout spoty", false, () -> {
+        button(g, left, y + 66, 150, "Przywróć ukryte spoty", false, scanner::unignoreAll);
+        button(g, left, y + 80, 150, "Usuń logout spoty", false, () -> {
             scanner.logouts.clear();
             scanner.saveMarks();
         });
-        button(g, right, row + 14, 150, "Wróć", false, this::onClose);
+        button(g, left, y + 94, 150, "Zapomnij skrzynie", false, () -> {
+            scanner.chests.clear();
+            scanner.saveChests();
+        });
+
+        toggle(g, right, y, "Gracze na mapie", s.showPlayers, () -> s.showPlayers = !s.showPlayers);
+        toggle(g, right, y + 14, "Nicki graczy", s.playerNames, () -> s.playerNames = !s.playerNames);
+        toggle(g, right, y + 28, "Logout spoty", s.showLogouts, () -> s.showLogouts = !s.showLogouts);
+        toggle(g, right, y + 42, "Logouty w świecie", s.logoutsInWorld, () -> s.logoutsInWorld = !s.logoutsInWorld);
+        toggle(g, right, y + 56, "Ulubione w świecie", s.favoritesInWorld,
+                () -> s.favoritesInWorld = !s.favoritesInWorld);
+        toggle(g, right, y + 70, "Cieniowanie terenu", s.shading, () -> s.shading = !s.shading);
+        toggle(g, right, y + 84, "Siatka", s.grid, () -> s.grid = !s.grid);
+        toggle(g, right, y + 98, "Procenty na mapie", s.labels, () -> s.labels = !s.labels);
+    }
+
+    private void notifications(GuiGraphicsExtractor g, int x, int y) {
+        Settings s = scanner.settings;
+        int left = x + 6, right = x + 160;
+        toggle(g, left, y, "Okienka", s.notifications, () -> s.notifications = !s.notifications);
+        slider(g, left, y + 16, 150, "Od pewności: " + s.notifyConfidence + "%", (s.notifyConfidence - 15) / 84.0,
+                v -> s.notifyConfidence = 15 + (int) Math.round(v * 84));
+        slider(g, right, y + 16, 150, "Głośność: " + s.volume + "%", s.volume / 100.0,
+                v -> s.volume = (int) Math.round(v * 100));
+        button(g, right, y, 150, "Róg: " + CORNERS[s.corner], false, () -> s.corner = (s.corner + 1) % 4);
+        button(g, left, y + 40, 150, "Pokaż przykładowe okienko", false,
+                () -> Hud.toast("Baza 72%", "X 1250  Z -340  Aktywna", 0xFF4D4D));
+        label(g, "O czym powiadamiać:", left, y + 58, 300, DIM);
+        int i = 0;
+        for (Signature sig : scanner.signatures) {
+            if (sig.structure) continue;
+            boolean on = !s.mutedTypes.contains(sig.key);
+            button(g, i % 2 == 0 ? left : right, y + 69 + (i / 2) * 13, 150, sig.name, on, () -> {
+                if (!s.mutedTypes.remove(sig.key)) s.mutedTypes.add(sig.key);
+            });
+            i++;
+        }
     }
 }

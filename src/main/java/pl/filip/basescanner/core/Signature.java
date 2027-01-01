@@ -16,6 +16,14 @@ public final class Signature {
     public final List<Require> requires = new ArrayList<>();
     public final List<String> built = new ArrayList<>();
     public final List<String> active = new ArrayList<>();
+    /** Struktura swiata (wioska itp.), a nie spot gracza. */
+    public boolean structure;
+    /** Tylko w tym wymiarze; null = wszedzie. */
+    public String dimension;
+    /** Moby, ktore powinny tam stale siedziec. */
+    public final List<String> residents = new ArrayList<>();
+    /** Bloki swiadczace o zniszczeniach i od ilu. */
+    public Require grief;
 
     private Signature(String key) { this.key = key; this.name = key; }
 
@@ -55,6 +63,10 @@ public final class Signature {
                     case "require" -> cur.requires.add(new Require(ids, Integer.parseInt(a[1])));
                     case "built" -> cur.built.addAll(ids);
                     case "active" -> cur.active.addAll(ids);
+                    case "structure" -> cur.structure = v.equals("true");
+                    case "dimension" -> cur.dimension = v;
+                    case "residents" -> cur.residents.addAll(ids);
+                    case "grief" -> cur.grief = new Require(ids, Integer.parseInt(a[1]));
                     default -> throw new IllegalArgumentException("nieznany klucz " + k);
                 }
             } catch (RuntimeException e) {
@@ -69,6 +81,7 @@ public final class Signature {
         for (Signal s : signals) if (!s.entity && matches(s.ids, id)) return true;
         for (Rule r : penalties) if (matches(r.ids, id)) return true;
         for (Require r : requires) if (matches(r.ids, id)) return true;
+        if (grief != null && matches(grief.ids, id)) return true;
         return matches(built, id) || matches(active, id);
     }
 }

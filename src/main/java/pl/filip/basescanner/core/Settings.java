@@ -29,6 +29,13 @@ public final class Settings {
     public boolean grid = false;
     public boolean labels = true;
     public double zoom = 0.75;
+    public boolean showStructures = false;
+    public boolean hideBroken = false;
+    /** Typy, o ktorych nie powiadamiamy. */
+    public final Set<String> mutedTypes = new HashSet<>();
+    public int volume = 60;
+    /** 0 = lewy gorny, 1 = prawy gorny, 2 = prawy dolny, 3 = lewy dolny. */
+    public int corner = 1;
 
     public static Settings load(Path file) {
         Settings s = new Settings();
@@ -55,6 +62,11 @@ public final class Settings {
         s.shading = bool(p, "shading", s.shading);
         s.grid = bool(p, "grid", s.grid);
         s.labels = bool(p, "labels", s.labels);
+        s.showStructures = bool(p, "showStructures", s.showStructures);
+        s.hideBroken = bool(p, "hideBroken", s.hideBroken);
+        for (String t : p.getProperty("mutedTypes", "").split(",")) if (!t.isEmpty()) s.mutedTypes.add(t);
+        s.volume = number(p, "volume", s.volume, 0, 100);
+        s.corner = number(p, "corner", s.corner, 0, 3);
         try {
             s.zoom = Math.max(0.125, Math.min(4, Double.parseDouble(p.getProperty("zoom", "0.75"))));
         } catch (NumberFormatException e) {
@@ -95,10 +107,23 @@ public final class Settings {
         p.setProperty("grid", "" + grid);
         p.setProperty("labels", "" + labels);
         p.setProperty("zoom", "" + zoom);
+        p.setProperty("showStructures", "" + showStructures);
+        p.setProperty("hideBroken", "" + hideBroken);
+        p.setProperty("mutedTypes", String.join(",", mutedTypes));
+        p.setProperty("volume", "" + volume);
+        p.setProperty("corner", "" + corner);
         Files.createDirectories(file.getParent());
         try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             p.store(out, "Base Scanner");
         }
+    }
+
+    /** Struktury do pokazania na mapie (osobno od rankingu). */
+    public List<Finding> structures(List<Finding> all, double px, double pz) {
+        if (!showStructures) return List.of();
+        return all.stream().filter(f -> f.signature().structure && !hiddenTypes.contains(f.signature().key)
+                && (Double.isNaN(px) || maxDistance >= DISTANCE_UNLIMITED
+                || Math.hypot(f.x() - px, f.z() - pz) <= maxDistance)).toList();
     }
 
     /** Filtruje i sortuje wyniki; px/pz = pozycja gracza, NaN gdy nieznana (inny wymiar). */
@@ -106,8 +131,9 @@ public final class Settings {
         boolean known = !Double.isNaN(px);
         List<Finding> out = new ArrayList<>();
         for (Finding f : all) {
-            if (f.confidence() < minConfidence || hiddenTypes.contains(f.signature().key)
+            if (f.signature().structure || f.confidence() < minConfidence || hiddenTypes.contains(f.signature().key)
                     || ignored.contains(f.id())) continue;
+            if (hideBroken && f.status() == Finding.Status.BROKEN) continue;
             if (known && maxDistance < DISTANCE_UNLIMITED && Math.hypot(f.x() - px, f.z() - pz) > maxDistance) continue;
             out.add(f);
         }
