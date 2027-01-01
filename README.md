@@ -5,7 +5,7 @@ Mod kliencki: podczas eksploracji szuka baz i farm i pokazuje je na mapie. Klawi
 ## Skąd wziąć .jar
 1. Zakładka **Actions** w tym repozytorium, ostatni przebieg **build** z zielonym znaczkiem.
 2. Na dole, w sekcji **Artifacts**, pobierz `basescanner` i rozpakuj.
-3. Plik `basescanner-0.3.0.jar` wrzuć do `.minecraft/mods` razem z **Fabric API dla 26.3**
+3. Plik `basescanner-0.4.0.jar` wrzuć do `.minecraft/mods` razem z **Fabric API dla 26.3**
    (wcześniej zainstaluj Fabric Loader dla 26.3).
 
 ## Obsługa
@@ -22,7 +22,7 @@ Mod kliencki: podczas eksploracji szuka baz i farm i pokazuje je na mapie. Klawi
 
 ## Nowości w 0.3.0
 - zakładka **Struktury** (romby na mapie), domyślnie wyłączona
-- statusy: aktywna/działa, opuszczona/nie pracuje, zniszczona/uszkodzona, nie wiadomo
+- statusy: aktywna/działa, uśpiona, uszkodzona/ruina, nie wiadomo
 - **Prowadź**: strzałka i odległość na ekranie
 - **Skrzynie**: wyszukiwarka po zawartości skrzyń, które sam otworzysz
 - własne nazwy i notatki ulubionych (**Edytuj**)
@@ -32,3 +32,10 @@ Mod kliencki: podczas eksploracji szuka baz i farm i pokazuje je na mapie. Klawi
 Progi można zmieniać w `config/basescanner/signatures.txt`.
 
 Na publicznych serwerach taki mod jest zwykle zakazany. Sprawdź regulamin.
+
+## 0.4.0: dokładniejsze wykrywanie
+- Baza to wyposażenie (skrzynie, łóżka, piece, crafting...) połączone także przez maks. 2 puste chunki.
+- XYZ wskazuje mechanizmy i wyposażenie, nie średnią wszystkich bloków.
+- "Aktywna" wymaga pracy z ostatnich 15 minut bieżącej sesji.
+- PPM na liście zaznacza wiele spotów; **K** zamyka mapę.
+- **Opcje > Tryb debug**: pozycja surowa i z kotwic w karcie spotu i w `latest.log`.

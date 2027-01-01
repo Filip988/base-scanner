@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.DoubleConsumer;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
@@ -14,7 +16,7 @@ abstract class UiScreen extends Screen {
     static final int PANEL = 0xF0141720, CARD = 0xFF232836, HOVER = 0xFF313849, ACCENT = 0xFF5CC8FF;
     static final int TEXT = 0xFFECEFF4, DIM = 0xFF8B93A7, ON = 0xFF2E6B4F;
 
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
+    private record Hit(int x, int y, int w, int h, Runnable action, Runnable secondary) {}
     private record Slider(int x, int y, int w, DoubleConsumer set) {}
 
     private final List<Hit> hits = new ArrayList<>();
@@ -43,7 +45,48 @@ abstract class UiScreen extends Screen {
     }
 
     protected void clickable(int x, int y, int w, int h, Runnable action) {
-        hits.add(new Hit(x, y, w, h, action));
+        hits.add(new Hit(x, y, w, h, action, null));
+    }
+
+    /** Element z osobna akcja pod prawym przyciskiem. */
+    protected void clickable(int x, int y, int w, int h, Runnable action, Runnable secondary) {
+        hits.add(new Hit(x, y, w, h, action, secondary));
+    }
+
+    private String armed;
+    private long armedAt;
+
+    /** Przycisk, ktory dziala dopiero po drugim kliknieciu w ciagu 3 s. */
+    protected void confirmButton(GuiGraphicsExtractor g, int x, int y, int w, String text, Runnable action) {
+        boolean waiting = text.equals(armed) && System.currentTimeMillis() - armedAt < 3000;
+        button(g, x, y, w, waiting ? "Na pewno?" : text, false, () -> {
+            if (waiting) {
+                armed = null;
+                action.run();
+            } else {
+                armed = text;
+                armedAt = System.currentTimeMillis();
+            }
+        });
+        if (waiting) g.fill(x + 2, y + 11, x + w - 2, y + 12, 0xFFFF5C5C);
+    }
+
+    /** Ekrany bez pol tekstowych zamykaja sie tym samym klawiszem, ktorym otwiera sie mape. */
+    protected boolean closesWithToggleKey() {
+        return false;
+    }
+
+    protected void closeAll() {
+        minecraft.gui.setScreen(null);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (closesWithToggleKey() && BaseScannerClient.openKey.matches(event)) {
+            closeAll();
+            return true;
+        }
+        return super.keyPressed(event);
     }
 
     protected void label(GuiGraphicsExtractor g, String text, int x, int y, int maxWidth, int color) {
@@ -88,6 +131,16 @@ abstract class UiScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+            for (int i = hits.size() - 1; i >= 0; i--) {
+                Hit h = hits.get(i);
+                if (event.x() >= h.x && event.x() < h.x + h.w && event.y() >= h.y && event.y() < h.y + h.h) {
+                    if (h.secondary != null) h.secondary.run();
+                    return true;
+                }
+            }
+            return true;
+        }
         for (Slider s : sliders) {
             if (event.x() >= s.x && event.x() < s.x + s.w && event.y() >= s.y && event.y() < s.y + 11) {
                 held = s;

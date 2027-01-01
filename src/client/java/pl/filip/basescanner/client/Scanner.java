@@ -31,7 +31,7 @@ final class Scanner {
     private static final Logger LOG = LoggerFactory.getLogger("basescanner");
     private static final int RESCAN_TICKS = 100;
 
-    private record Info(String id, int hash) {}
+    private record Info(String id, int hash, boolean waterlogged) {}
 
     private final Path dir = FabricLoader.getInstance().getConfigDir().resolve("basescanner");
     final List<Signature> signatures;
@@ -128,7 +128,8 @@ final class Scanner {
         if (cached == null) {
             String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
             cached = signatures.stream().anyMatch(s -> s.usesBlock(id))
-                    ? Optional.of(new Info(id, state.toString().hashCode())) : Optional.empty();
+                    ? Optional.of(new Info(id, state.toString().hashCode(), state.toString().contains("waterlogged=true")))
+                    : Optional.empty();
             cache.put(state, cached);
         }
         return cached;
@@ -138,31 +139,35 @@ final class Scanner {
         return BuiltInRegistries.BLOCK.getKey(level.getBlockState(new BlockPos(x, y, z)).getBlock()).getPath();
     }
 
+    private boolean inDripstoneCaves(int x, int y, int z) {
+        return level.getBiome(new BlockPos(x, y, z)).unwrapKey()
+                .map(key -> key.identifier().getPath().equals("dripstone_caves")).orElse(false);
+    }
+
     private void scan(int cx, int cz) {
         LevelChunk chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, false);
         if (chunk == null) return;
 
-        Map<String, ChunkData.Stat> found = new HashMap<>();
+        ChunkScan result = new ChunkScan();
         LevelChunkSection[] sections = chunk.getSections();
         for (int i = 0; i < sections.length; i++) {
             LevelChunkSection section = sections[i];
             // szybkie odrzucenie calej sekcji po palecie blokow
-            if (section.hasOnlyAir() || !section.maybeHas(s -> classify(s).isPresent())) continue;
+            if (section.hasOnlyAir() || !section.maybeHas(st -> classify(st).isPresent())) continue;
             int baseY = level.getMinY() + i * 16;
             for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                Optional<Info> info = classify(section.getBlockState(x, y, z));
-                if (info.isPresent()) {
-                    int wx = cx * 16 + x, wy = baseY + y, wz = cz * 16 + z;
-                    String id = info.get().id();
-                    found.computeIfAbsent(id, k -> new ChunkData.Stat()).add(wx, wy, wz, info.get().hash());
-                    if (Patterns.triggers(id)) {
-                        for (String pattern : Patterns.at(id, wx, wy, wz, this::blockId)) {
-                            found.computeIfAbsent(pattern, k -> new ChunkData.Stat()).add(wx, wy, wz, 0);
-                        }
-                    }
+                BlockState state = section.getBlockState(x, y, z);
+                Optional<Info> info = classify(state);
+                if (info.isEmpty()) continue;
+                int wx = cx * 16 + x, wy = baseY + y, wz = cz * 16 + z;
+                String id = info.get().id();
+                result.add(id, wx, wy, wz, info.get().hash(), info.get().waterlogged(), this::blockId);
+                if (id.equals("pointed_dripstone") && inDripstoneCaves(wx, wy, wz)) {
+                    result.found.computeIfAbsent("~cave_biome", k -> new ChunkData.Stat()).add(wx, wy, wz, 0);
                 }
             }
         }
+        Map<String, ChunkData.Stat> found = result.found;
 
         long key = ChunkData.key(cx, cz);
         ChunkData chunkData = data.computeIfAbsent(key, k -> new ChunkData(cx, cz));
@@ -212,7 +217,8 @@ final class Scanner {
                     || settings.hiddenTypes.contains(f.signature().key)
                     || settings.mutedTypes.contains(f.signature().key)
                     || (settings.hideBroken && f.status() == Finding.Status.BROKEN)
-                    || ignored.contains(f.id()) || !notified.add(f.id())) continue;
+                    || f.isIgnored(ignored) || notified.stream().anyMatch(f::matchesId)) continue;
+            notified.add(f.id());
             Hud.toast(f.signature().name + " " + f.confidence() + "%",
                     "X " + f.x() + "  Z " + f.z() + "  " + f.statusName(), f.signature().color);
         }
@@ -324,6 +330,16 @@ final class Scanner {
         } catch (IOException e) {
             LOG.error("Nie mozna zapisac danych", e);
         }
+    }
+
+    /** Przywraca nic nie psujac: dodaje do ulubionych tylko, jesli jeszcze go tam nie ma. */
+    void addFavorite(String dim, Finding f) {
+        if (favoriteOf(dim, f) == null) toggleFavorite(dim, f);
+    }
+
+    void logDebug(Finding f) {
+        LOG.info("spot {} {}% {} xyz={} {} {} | {} | {}", f.signature().key, f.confidence(), f.status(),
+                f.x(), f.y(), f.z(), String.join("; ", f.debug()), String.join("; ", f.reasons()));
     }
 
     Mark favoriteOf(String dim, Finding f) {

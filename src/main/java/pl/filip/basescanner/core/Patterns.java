@@ -2,6 +2,7 @@ package pl.filip.basescanner.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Uklady blokow typowe dla farm. Wynik to sztuczne identyfikatory "~...". */
 public final class Patterns {
@@ -18,20 +19,48 @@ public final class Patterns {
     public static boolean triggers(String id) {
         return switch (id) {
             case "hopper", "piston", "sticky_piston", "pointed_dripstone", "creaking_heart" -> true;
-            default -> false;
+            default -> isLiving(id);
         };
     }
 
-    public static List<String> at(String id, int x, int y, int z, Lookup world) {
+    /** Wyposazenie, przy ktorym sprawdzamy dach i rozlana wode. */
+    private static boolean isLiving(String id) {
+        return id.equals("chest") || id.equals("trapped_chest") || id.equals("barrel") || id.equals("crafting_table")
+                || id.equals("furnace") || id.equals("blast_furnace") || id.equals("smoker")
+                || id.equals("enchanting_table") || id.equals("brewing_stand") || id.equals("ender_chest")
+                || id.endsWith("_bed") || id.endsWith("shulker_box") || id.endsWith("anvil");
+    }
+
+    /** Woda ujeta w cos takiego to czesc farmy, a nie zalanie. */
+    private static boolean isWaterWorks(String id) {
+        return id.equals("hopper") || id.equals("farmland") || id.equals("soul_sand") || id.equals("kelp")
+                || id.equals("kelp_plant") || id.endsWith("_sign") || id.endsWith("_trapdoor")
+                || id.endsWith("glass") || id.endsWith("glass_pane") || id.endsWith("ice") || id.endsWith("_fence_gate");
+    }
+
+    private static boolean isAir(String id) {
+        return id.equals("air") || id.equals("cave_air");
+    }
+
+    private static boolean spilledWater(Lookup world, int x, int y, int z) {
+        if (!world.id(x, y, z).equals("water")) return false;
+        return !isWaterWorks(world.id(x, y - 1, z)) && !near(world, x, y, z, SIDES, Patterns::isWaterWorks);
+    }
+
+    public static List<String> at(String id, int x, int y, int z, boolean waterlogged, Lookup world) {
         List<String> out = new ArrayList<>(2);
         switch (id) {
             case "hopper" -> {
                 if (CROPS.contains(world.id(x, y + 1, z)) || CROPS.contains(world.id(x, y + 2, z))) out.add("~hopper_under_crop");
-                if (near(world, x, y, z, ALL, List.of("hopper", "chest", "trapped_chest", "barrel"))) out.add("~hopper_storage");
+                if (near(world, x, y, z, ALL, List.of("hopper", "chest", "trapped_chest", "barrel")::contains)) out.add("~hopper_storage");
             }
             case "piston", "sticky_piston" -> {
-                if (near(world, x, y, z, ALL, List.of("observer"))) out.add("~observer_piston");
-                if (near(world, x, y, z, SIDES, PLANTS) || near(world, x, y + 1, z, SIDES, PLANTS)) out.add("~piston_plant");
+                if (near(world, x, y, z, ALL, "observer"::equals)) out.add("~observer_piston");
+                if (near(world, x, y, z, SIDES, PLANTS::contains) || near(world, x, y + 1, z, SIDES, PLANTS::contains)) {
+                    out.add("~piston_plant");
+                }
+                List<String> drip = List.of("pointed_dripstone", "dripstone_block");
+                if (near(world, x, y, z, ALL, drip::contains)) out.add("~piston_drip");
             }
             case "pointed_dripstone" -> {
                 // stalaktyt pod blokiem, nad ktorym stoi plyn
@@ -53,13 +82,24 @@ public final class Patterns {
                     }
                 }
             }
-            default -> { }
+            default -> {
+                boolean wet = waterlogged || spilledWater(world, x, y + 1, z);
+                for (int[] d : SIDES) wet |= spilledWater(world, x + d[0], y, z + d[2]);
+                if (wet) out.add("~wet");
+                for (int up = 1; up <= 6; up++) {
+                    String above = world.id(x, y + up, z);
+                    if (!isAir(above) && !above.equals("water") && !above.equals("lava")) {
+                        out.add("~roofed");
+                        break;
+                    }
+                }
+            }
         }
         return out;
     }
 
-    private static boolean near(Lookup world, int x, int y, int z, int[][] sides, List<String> ids) {
-        for (int[] d : sides) if (ids.contains(world.id(x + d[0], y + d[1], z + d[2]))) return true;
+    private static boolean near(Lookup world, int x, int y, int z, int[][] sides, Predicate<String> match) {
+        for (int[] d : sides) if (match.test(world.id(x + d[0], y + d[1], z + d[2]))) return true;
         return false;
     }
 }

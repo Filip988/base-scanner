@@ -22,10 +22,24 @@ public final class Signature {
     public String dimension;
     /** Moby, ktore powinny tam stale siedziec. */
     public final List<String> residents = new ArrayList<>();
+    /** base = rozlegle laczenie; strong/noisy = ciasne (farmy). */
+    public String profile = "strong";
+    public String shortName;
+    /** Kotwice: wagi do pozycji XYZ (a dla bazy takze do progu wejscia). */
+    public final List<Rule> anchors = new ArrayList<>();
+    public int requireAnchor;
+    /** Premia za liczbe roznych rodzajow kotwic: {ile, punkty}. */
+    public final List<int[]> combos = new ArrayList<>();
+    /** Zalanie: od ilu procent wyposazenia przy wodzie i jaka kara. */
+    public int floodPercent, floodPenalty;
     /** Bloki swiadczace o zniszczeniach i od ilu. */
     public Require grief;
 
     private Signature(String key) { this.key = key; this.name = key; }
+
+    public String label() {
+        return shortName != null ? shortName : name;
+    }
 
     /** Wzorzec: dokladny id albo *koncowka. */
     public static boolean matches(List<String> patterns, String id) {
@@ -63,6 +77,15 @@ public final class Signature {
                     case "require" -> cur.requires.add(new Require(ids, Integer.parseInt(a[1])));
                     case "built" -> cur.built.addAll(ids);
                     case "active" -> cur.active.addAll(ids);
+                    case "profile" -> cur.profile = v;
+                    case "short" -> cur.shortName = v;
+                    case "anchor" -> cur.anchors.add(new Rule(ids, 1, Integer.parseInt(a[1])));
+                    case "require_anchor" -> cur.requireAnchor = Integer.parseInt(v);
+                    case "combo" -> cur.combos.add(new int[]{Integer.parseInt(a[0]), Integer.parseInt(a[1])});
+                    case "flood" -> {
+                        cur.floodPercent = Integer.parseInt(a[0]);
+                        cur.floodPenalty = Integer.parseInt(a[1]);
+                    }
                     case "structure" -> cur.structure = v.equals("true");
                     case "dimension" -> cur.dimension = v;
                     case "residents" -> cur.residents.addAll(ids);
@@ -82,6 +105,7 @@ public final class Signature {
         for (Rule r : penalties) if (matches(r.ids, id)) return true;
         for (Require r : requires) if (matches(r.ids, id)) return true;
         if (grief != null && matches(grief.ids, id)) return true;
+        for (Rule r : anchors) if (matches(r.ids, id)) return true;
         return matches(built, id) || matches(active, id);
     }
 }

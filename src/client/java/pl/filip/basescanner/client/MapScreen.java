@@ -22,6 +22,11 @@ final class MapScreen extends UiScreen {
     private List<Finding> all = List.of(), shown = List.of(), structures = List.of();
     private Finding selected;
     private Mark selectedMark;
+    /** Zaznaczone prawym przyciskiem (identyfikatory spotow / ulubione). */
+    private final Set<String> markedSpots = new LinkedHashSet<>();
+    private final Set<Mark> markedFavorites = new LinkedHashSet<>();
+    private Finding hoveredRow, lastHoveredRow;
+    private boolean detailsCollapsed;
     private double centerX, centerZ;
     private boolean dragging, centered;
     private int listScroll;
@@ -33,6 +38,17 @@ final class MapScreen extends UiScreen {
         this.settings = scanner.settings;
         this.viewDim = scanner.dimension;
         this.viewData = scanner.data;
+    }
+
+    @Override
+    protected boolean closesWithToggleKey() {
+        return true;
+    }
+
+    @Override
+    protected void closeAll() {
+        scanner.saveSettings();
+        super.closeAll();
     }
 
     @Override
@@ -50,6 +66,11 @@ final class MapScreen extends UiScreen {
             lastDetect = System.currentTimeMillis();
             if (viewDim.equals(scanner.dimension)) viewData = scanner.data;
             all = Detector.detect(viewData.values(), scanner.signatures, viewDim);
+            // karta ma pokazywac swiezy wynik tego samego obiektu
+            if (selected != null) {
+                String id = selected.id();
+                selected = all.stream().filter(f -> f.matchesId(id)).findFirst().orElse(selected);
+            }
         }
         double px = here() ? minecraft.player.getX() : Double.NaN, pz = here() ? minecraft.player.getZ() : Double.NaN;
         shown = settings.apply(all, scanner.ignored, px, pz);
@@ -65,8 +86,10 @@ final class MapScreen extends UiScreen {
         }
         refresh();
         drawMap(g);
+        hoveredRow = null;
         drawFilters(g);
         drawList(g);
+        lastHoveredRow = hoveredRow;
         if (selected != null || selectedMark != null) drawDetails(g);
     }
 
@@ -210,6 +233,10 @@ final class MapScreen extends UiScreen {
                 if (over(sx - 4, sy - 4, 8, 8)) tooltip = name + " (Y " + p.blockPosition().getY() + ")";
             }
         }
+        for (Finding f : shown) {
+            if (isMarked(f)) ring(g, screenX(f.x()), screenY(f.z()), 7, 0xFFFFFFFF);
+        }
+        if (lastHoveredRow != null) ring(g, screenX(lastHoveredRow.x()), screenY(lastHoveredRow.z()), 10, 0xFF00E5FF);
         Mark target = scanner.target;
         if (target != null && target.dimension().equals(viewDim)) {
             int sx = screenX(target.x()), sy = screenY(target.z());
@@ -245,6 +272,28 @@ final class MapScreen extends UiScreen {
             g.fill(-half, row, half, row + 1, 0xFF00E5FF);
         }
         g.pose().popMatrix();
+    }
+
+    private void ring(GuiGraphicsExtractor g, int cx, int cy, int r, int color) {
+        if (!onMap(cx, cy) || cx - r < LEFT || cx + r > width - RIGHT) return;
+        g.fill(cx - r, cy - r, cx + r, cy - r + 1, color);
+        g.fill(cx - r, cy + r - 1, cx + r, cy + r, color);
+        g.fill(cx - r, cy - r, cx - r + 1, cy + r, color);
+        g.fill(cx + r - 1, cy - r, cx + r, cy + r, color);
+    }
+
+    private boolean isMarked(Finding f) {
+        return markedSpots.stream().anyMatch(f::matchesId);
+    }
+
+    private void toggleMark(Finding f) {
+        if (!markedSpots.removeIf(f::matchesId)) markedSpots.add(f.id());
+    }
+
+    /** Srodkuje tak, zeby punktu nie zaslaniala karta szczegolow. */
+    private void centerOn(int x, int z) {
+        centerX = x;
+        centerZ = z + (detailsCollapsed ? 0 : height / 5.0 / settings.zoom);
     }
 
     private void diamond(GuiGraphicsExtractor g, int cx, int cy, int r, int color) {
@@ -319,7 +368,7 @@ final class MapScreen extends UiScreen {
             int color = on ? 0xFF000000 | s.color : CARD;
             if (structuresTab) diamond(g, 8, y + 4, 4, color);
             else g.fill(5, y + 1, 11, y + 7, color);
-            label(g, s.name.replace("Farma ", ""), 16, y, LEFT - 19, on ? TEXT : DIM);
+            label(g, s.label(), 16, y, LEFT - 19, on ? TEXT : DIM);
             clickable(0, y, LEFT - 1, rowHeight, () -> {
                 if (!settings.hiddenTypes.remove(s.key)) settings.hiddenTypes.add(s.key);
             });
@@ -370,6 +419,8 @@ final class MapScreen extends UiScreen {
         viewData = dim.equals(scanner.dimension) ? scanner.data : scanner.load(dim);
         selected = null;
         selectedMark = null;
+        markedSpots.clear();
+        markedFavorites.clear();
         listScroll = 0;
         lastDetect = 0;
     }
@@ -391,29 +442,36 @@ final class MapScreen extends UiScreen {
             listScroll = 0;
         });
 
+        markedFavorites.retainAll(favorites);
+        List<Finding> marked = shown.stream().filter(this::isMarked).toList();
+        int count = favoritesTab ? markedFavorites.size() : marked.size();
+        int bar = count == 0 ? 0 : favoritesTab ? 30 : 44;
         int size = favoritesTab ? favorites.size() : shown.size();
-        int rows = Math.max(1, (height - 20) / ROW);
+        int rows = Math.max(1, (height - 20 - bar) / ROW);
         listScroll = Math.max(0, Math.min(listScroll, size - rows));
         for (int i = listScroll; i < Math.min(size, listScroll + rows); i++) {
             int y = 19 + (i - listScroll) * ROW;
             if (favoritesTab) {
                 Mark m = favorites.get(i);
-                row(g, y, m.color(), "★ " + m.name().replace("Farma ", "") + " " + m.value() + "%",
-                        distance(m.x(), m.z()), m.equals(selectedMark), () -> {
+                boolean ticked = markedFavorites.contains(m);
+                row(g, y, m.color(), (ticked ? "✔ " : "★ ") + m.name().replace("Farma ", "") + " " + m.value() + "%",
+                        distance(m.x(), m.z()), ticked || m.equals(selectedMark), () -> {
                             select(m);
-                            centerX = m.x();
-                            centerZ = m.z();
+                            centerOn(m.x(), m.z());
+                        }, () -> {
+                            if (!markedFavorites.remove(m)) markedFavorites.add(m);
                         });
             } else {
                 Finding f = shown.get(i);
-                String star = scanner.favoriteOf(viewDim, f) != null ? "★ " : (i + 1) + ". ";
+                boolean ticked = isMarked(f);
+                String star = ticked ? "✔ " : scanner.favoriteOf(viewDim, f) != null ? "★ " : (i + 1) + ". ";
                 String state = f.status() == Finding.Status.UNKNOWN ? "" : " · " + f.statusName();
-                row(g, y, f.signature().color, star + f.signature().name.replace("Farma ", "") + " " + f.confidence() + "%",
-                        distance(f.x(), f.z()) + state, f.equals(selected), () -> {
+                row(g, y, f.signature().color, star + f.signature().label() + " " + f.confidence() + "%",
+                        distance(f.x(), f.z()) + state, ticked || f.equals(selected), () -> {
                             select(f);
-                            centerX = f.x();
-                            centerZ = f.z();
-                        });
+                            centerOn(f.x(), f.z());
+                        }, () -> toggleMark(f));
+                if (over(x, y, RIGHT, ROW - 2)) hoveredRow = f;
                 // pasek pewnosci i kropka statusu
                 g.fill(x + 10, y + 22, x + 10 + (RIGHT - 24) * f.confidence() / 100, y + 23, 0xFF000000 | f.signature().color);
                 g.fill(width - 10, y + 3, width - 7, y + 6, statusColor(f.status()));
@@ -423,24 +481,68 @@ final class MapScreen extends UiScreen {
             label(g, favoritesTab ? "Brak ulubionych" : "Nic nie pasuje", x + 8, 24, RIGHT - 12, DIM);
             label(g, favoritesTab ? "Kliknij spot i ★" : "Zmień filtry", x + 8, 35, RIGHT - 12, DIM);
         }
+        if (bar > 0) drawBulk(g, marked, count, height - bar);
+    }
+
+    /** Operacje na wszystkich zaznaczonych. */
+    private void drawBulk(GuiGraphicsExtractor g, List<Finding> marked, int count, int y) {
+        int x = width - RIGHT + 4, w = RIGHT - 8, half = (w - 2) / 2;
+        g.fill(x - 3, y, width, height, PANEL);
+        g.fill(x, y, x + w, y + 1, ACCENT);
+        button(g, x, y + 3, w, "Odznacz (" + count + ")", false, () -> {
+            markedSpots.clear();
+            markedFavorites.clear();
+        });
+        if (favoritesTab) {
+            confirmButton(g, x, y + 16, w, "Usuń zaznaczone", () -> {
+                scanner.favorites.removeAll(markedFavorites);
+                scanner.saveMarks();
+                markedFavorites.clear();
+                selectedMark = null;
+            });
+            return;
+        }
+        button(g, x, y + 16, half, "Ukryj", false, () -> {
+            marked.forEach(f -> scanner.ignore(f.id()));
+            markedSpots.clear();
+            selected = null;
+        });
+        button(g, x + half + 2, y + 16, half, "★ Dodaj", false, () -> {
+            marked.forEach(f -> scanner.addFavorite(viewDim, f));
+            markedSpots.clear();
+        });
+        button(g, x, y + 29, half, "Trafione", false, () -> {
+            marked.forEach(f -> scanner.feedback(f, true));
+            Hud.toast("Zapisano oceny", "Trafione: " + marked.size(), 0x55D98F);
+            markedSpots.clear();
+        });
+        confirmButton(g, x + half + 2, y + 29, half, "Błąd", () -> {
+            marked.forEach(f -> {
+                scanner.feedback(f, false);
+                scanner.ignore(f.id());
+            });
+            markedSpots.clear();
+            selected = null;
+        });
     }
 
     private static int statusColor(Finding.Status status) {
         return switch (status) {
             case ACTIVE -> 0xFF55D98F;
-            case IDLE -> 0xFFFFD23F;
+            case DORMANT -> 0xFFFFD23F;
             case BROKEN -> 0xFFFF5C5C;
             case UNKNOWN -> 0xFF5A6072;
         };
     }
 
-    private void row(GuiGraphicsExtractor g, int y, int color, String title, String sub, boolean active, Runnable action) {
+    private void row(GuiGraphicsExtractor g, int y, int color, String title, String sub, boolean active, Runnable action,
+                     Runnable secondary) {
         int x = width - RIGHT;
         card(g, x + 4, y, RIGHT - 8, ROW - 2, active ? HOVER : over(x, y, RIGHT, ROW - 2) ? 0xFF2A3040 : CARD);
         g.fill(x + 4, y, x + 7, y + ROW - 2, 0xFF000000 | color);
         label(g, title, x + 10, y + 2, RIGHT - 22, TEXT);
         label(g, sub, x + 10, y + 12, RIGHT - 16, DIM);
-        clickable(x, y, RIGHT, ROW - 2, action);
+        clickable(x, y, RIGHT, ROW - 2, action, secondary);
     }
 
     private String distance(int x, int z) {
@@ -460,11 +562,14 @@ final class MapScreen extends UiScreen {
     private void select(Finding f) {
         selected = f;
         selectedMark = null;
+        detailsCollapsed = false;
+        if (settings.debug) scanner.logDebug(f);
     }
 
     private void select(Mark m) {
         selectedMark = m;
         selected = null;
+        detailsCollapsed = false;
     }
 
     private void drawDetails(GuiGraphicsExtractor g) {
@@ -478,15 +583,31 @@ final class MapScreen extends UiScreen {
         boolean spot = f != null && !f.signature().structure;
         int lines = f == null ? 0 : Math.min(f.reasons().size(), 7);
         if (m != null && !m.note().isEmpty()) lines = 1;
-        int x = LEFT + 6, w = width - LEFT - RIGHT - 12, h = 66 + lines * 10, y = Math.max(16, height - h - 20);
+        List<String> debug = settings.debug && f != null ? f.debug() : List.of();
+        int x = LEFT + 6, w = width - LEFT - RIGHT - 12, h = 66 + (lines + debug.size()) * 10;
+        int y = Math.max(16, height - h - 20);
         int color = f != null ? f.signature().color : m.color();
+        int cx = f != null ? f.x() : m.x(), cz = f != null ? f.z() : m.z();
+        if (detailsCollapsed) {
+            // pasek u dolu, zeby nie zaslaniac mapy
+            y = height - 34;
+            card(g, x, y, w, 15, PANEL);
+            g.fill(x + 1, y, x + w - 1, y + 2, 0xFF000000 | color);
+            label(g, f != null ? f.signature().label() + " " + f.confidence() + "%" : m.name(), x + 5, y + 4, w - 70, TEXT);
+            button(g, x + w - 62, y + 2, 28, "▲", false, () -> detailsCollapsed = false);
+            button(g, x + w - 32, y + 2, 28, "x", false, () -> {
+                selected = null;
+                selectedMark = null;
+            });
+            return;
+        }
         card(g, x, y, w, h, PANEL);
         g.fill(x + 1, y, x + w - 1, y + 2, 0xFF000000 | color);
         clickable(x, y, w, h, () -> {});
 
         int px = f != null ? f.x() : m.x(), py = f != null ? f.y() : m.y(), pz = f != null ? f.z() : m.z();
         String title = f != null ? f.signature().name : logout ? "Logout: " + m.name() : "★ " + m.name();
-        label(g, title, x + 5, y + 6, w - 24, 0xFF000000 | color);
+        label(g, title, x + 5, y + 6, w - 52, 0xFF000000 | color);
         label(g, "XYZ " + px + " " + py + " " + pz + "  (" + distance(px, pz) + ")", x + 5, y + 16, w - 8, TEXT);
         if (f != null) {
             String info = "Pewność " + f.confidence() + "%";
@@ -494,6 +615,7 @@ final class MapScreen extends UiScreen {
             if (spot) label(g, "  " + f.statusName(), x + 5 + font.width(info), y + 26, w - 8 - font.width(info),
                     statusColor(f.status()));
             for (int i = 0; i < lines; i++) label(g, f.reasons().get(i), x + 5, y + 38 + i * 10, w - 8, DIM);
+            for (int i = 0; i < debug.size(); i++) label(g, debug.get(i), x + 5, y + 38 + (lines + i) * 10, w - 8, ACCENT);
         } else {
             label(g, logout ? "Wylogował się " + ago(m.time()) : "Zapisano " + ago(m.time()) + " przy " + m.value() + "%",
                     x + 5, y + 26, w - 8, TEXT);
@@ -539,6 +661,8 @@ final class MapScreen extends UiScreen {
             if (!logout) button(g, c1, row2, bw, "Edytuj", false,
                     () -> minecraft.gui.setScreen(new NoteScreen(this, scanner, m)));
         }
+        button(g, x + w - 44, y + 5, 12, "◎", false, () -> centerOn(cx, cz));
+        button(g, x + w - 30, y + 5, 12, "▼", false, () -> detailsCollapsed = true);
         button(g, x + w - 16, y + 5, 12, "x", false, () -> {
             selected = null;
             selectedMark = null;

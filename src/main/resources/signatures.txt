@@ -1,4 +1,4 @@
-# wersja 3
+# wersja 4
 # Sygnatury wykrywania. Kopia laduje w config/basescanner/signatures.txt - mozna ja edytowac.
 # signal = bloki(|) min pelne waga   -> im blizej "pelne", tym wiecej punktow
 # entity = moby(|)  min pelne waga
@@ -6,35 +6,63 @@
 # require = bloki|@mob min           -> bez tego obiektu nie ma (kilka linii = wszystkie)
 # built = bloki(|)                   -> bez zadnego z nich wynik max 35%
 # active = bloki(|)                  -> zmiany ich stanu oznaczaja, ze cos pracuje
+# profile = base   -> rozlegle laczenie rdzeni (bazy)
+# profile = strong -> farma z wyraznymi sladami (froglight, zywica...), ciasny klaster
+# profile = noisy  -> latwo pomylic z natura (dripstone, kelp, uprawy): wymaga mechanizmow
+# anchor  = bloki(|) waga  -> wyznaczaja XYZ; require_anchor = prog sumy wag (bazy)
+# combo   = rodzajow punkty; flood = procent_przy_wodzie kara; short = nazwa na liscie
 
+# ========== BAZY ==========
 [base]
 name = Baza
 color = FF4D4D
-require = chest|trapped_chest|barrel|*shulker_box|ender_chest 2
-signal = chest|trapped_chest|barrel 2 30 25
 signal = *shulker_box 1 10 20
-signal = *_bed 1 3 10
-signal = crafting_table 1 2 8
-signal = furnace|blast_furnace|smoker 1 8 8
-signal = enchanting_table|anvil|*_anvil|brewing_stand 1 3 12
-signal = ender_chest|beacon 1 2 15
 signal = nether_portal 1 10 5
 signal = *_sign|torch|wall_torch|lantern 3 20 7
-built = *shulker_box|crafting_table|furnace|enchanting_table|ender_chest|beacon|*_bed|hopper|anvil
 penalty = bell 1 35
 penalty = trial_spawner|vault 1 60
 penalty = sculk_shrieker|reinforced_deepslate 1 50
 penalty = end_portal_frame 1 40
 penalty = cobweb 8 25
-active = furnace|blast_furnace|smoker|hopper
-grief = fire|tnt 8
 penalty = prismarine_bricks 40 40
 penalty = purpur_block 30 40
 penalty = gilded_blackstone 3 45
 penalty = nether_bricks 100 40
 penalty = rail 6 15
 penalty = end_stone_bricks 40 30
+profile = base
+short = Baza
+require_anchor = 6
+anchor = chest|trapped_chest|barrel 3
+anchor = *shulker_box 5
+anchor = ender_chest 5
+anchor = *_bed 3
+anchor = crafting_table 2
+anchor = furnace|blast_furnace|smoker 2
+anchor = enchanting_table 5
+anchor = anvil|chipped_anvil|damaged_anvil 4
+anchor = brewing_stand 3
+anchor = beacon 6
+combo = 3 12
+combo = 4 20
+combo = 5 28
+signal = chest|trapped_chest|barrel 1 24 28
+signal = *_bed 1 4 8
+signal = crafting_table 1 3 8
+signal = furnace|blast_furnace|smoker 1 8 8
+signal = enchanting_table|anvil|chipped_anvil|damaged_anvil|brewing_stand 1 3 14
+signal = ender_chest|beacon 1 2 15
+signal = ~roofed 2 12 8
+signal = *_door 1 4 4
+flood = 35 25
+grief = fire|tnt 8
+built = *shulker_box|crafting_table|furnace|enchanting_table|ender_chest|beacon|*_bed|hopper|anvil|*_door
+penalty = mossy_stone_bricks|cracked_stone_bricks 20 20
+penalty = spawner 1 20
+penalty = chiseled_sandstone 3 40
+active = furnace|blast_furnace|smoker|hopper|*_door|lever
 
+# ========== FARMY (strong = wyrazne slady, noisy = latwo o pomylke) ==========
 [resin]
 name = Farma żywicy
 color = FF9A1F
@@ -47,6 +75,10 @@ built = hopper|piston|sticky_piston|observer|dispenser|redstone_wire
 active = resin_clump|creaking_heart|piston|sticky_piston
 signal = ~heart_row 4 24 15
 signal = ~observer_piston 2 12 8
+short = Żywica
+profile = strong
+anchor = creaking_heart 3
+anchor = hopper|piston|sticky_piston|observer 2
 
 [sniffer]
 name = Farma snifferów
@@ -61,20 +93,31 @@ built = hopper|*_fence|*_fence_gate|*glass|rail|powered_rail
 active = hopper|torchflower_crop|pitcher_crop
 signal = ~hopper_storage 1 8 10
 residents = sniffer
+short = Sniffery
+profile = strong
+anchor = hopper 3
+anchor = *_fence|*_fence_gate|torchflower_crop|pitcher_crop 1
 
 [dripstone]
 name = Farma dripstone
 color = C9A27A
-require = pointed_dripstone 16
-signal = pointed_dripstone 16 150 25
-signal = dripstone_block 8 80 10
 signal = piston|sticky_piston|observer 2 30 30
 signal = hopper 1 12 20
 signal = cauldron|lava_cauldron|water_cauldron 2 30 15
-built = piston|sticky_piston|observer|hopper|cauldron|lava_cauldron
 active = pointed_dripstone|piston|sticky_piston|lava_cauldron|water_cauldron
-signal = ~drip_source 4 40 20
-signal = ~drip_cauldron 2 20 15
+profile = noisy
+require = pointed_dripstone 8
+require = ~drip_cauldron|~piston_drip 2
+signal = pointed_dripstone 8 120 15
+signal = ~drip_cauldron 2 20 30
+signal = ~piston_drip 2 16 25
+signal = ~drip_source 4 40 10
+built = piston|sticky_piston|observer|hopper|cauldron|lava_cauldron
+penalty = ~cave_biome 32 15
+anchor = ~drip_cauldron|~piston_drip 6
+anchor = cauldron|lava_cauldron|water_cauldron 4
+anchor = piston|sticky_piston|observer 3
+anchor = hopper 1
 
 [froglight]
 name = Farma froglightów
@@ -90,6 +133,10 @@ built = hopper|piston|observer|redstone_wire|powered_rail|*glass|*_trapdoor
 active = hopper|piston
 residents = frog
 signal = ~hopper_storage 1 8 8
+short = Froglighty
+profile = strong
+anchor = hopper 3
+anchor = piston|observer|powered_rail 2
 
 [bamboo]
 name = Farma bambusa
@@ -105,6 +152,10 @@ built = piston|sticky_piston|observer|hopper
 active = bamboo|piston|sticky_piston|observer
 signal = ~piston_plant 4 40 20
 signal = ~observer_piston 2 20 10
+short = Bambus
+profile = noisy
+anchor = ~piston_plant|~observer_piston 5
+anchor = piston|sticky_piston|observer 2
 
 [kelp]
 name = Farma kelpu
@@ -120,6 +171,10 @@ built = piston|sticky_piston|observer|hopper
 active = kelp|kelp_plant|piston|sticky_piston|observer
 signal = ~piston_plant 4 40 20
 signal = ~observer_piston 2 20 10
+short = Kelp
+profile = noisy
+anchor = ~piston_plant|~observer_piston 5
+anchor = piston|sticky_piston|observer|hopper 2
 
 [bonemeal]
 name = Farma mączki kostnej
@@ -134,9 +189,12 @@ signal = piston|sticky_piston|observer 2 20 15
 built = hopper|dispenser|piston
 active = composter|moss_block|piston
 signal = ~hopper_storage 1 8 10
+short = Mączka
+profile = strong
+anchor = composter 3
+anchor = hopper|dispenser 2
 
 [raid]
-name = Farma rajdów / totemów
 color = FFD23F
 require = @pillager|@vindicator|@evoker|@ravager|@witch|@villager 1
 require = hopper 1
@@ -150,6 +208,11 @@ penalty = bell 1 30
 built = hopper|dispenser|piston|redstone_wire
 active = hopper|redstone_wire|dispenser
 signal = ~hopper_storage 1 8 8
+name = Farma rajdów
+short = Rajdy
+profile = strong
+anchor = hopper 3
+anchor = redstone_wire|dispenser 1
 
 [spawner]
 name = Farma na spawnerze
@@ -162,6 +225,10 @@ signal = chest|barrel 1 6 10
 built = hopper|*glass|*_trapdoor
 penalty = cobweb 8 30
 active = hopper
+short = Spawner
+profile = strong
+anchor = spawner 6
+anchor = hopper 2
 
 [crops]
 name = Farma upraw
@@ -176,6 +243,10 @@ built = hopper|piston|sticky_piston|observer|dispenser
 active = wheat|carrots|potatoes|beetroots|nether_wart|sugar_cane|cactus|piston
 signal = ~hopper_under_crop 4 40 20
 signal = ~piston_plant 2 30 10
+short = Uprawy
+profile = noisy
+anchor = ~hopper_under_crop|~piston_plant 5
+anchor = hopper|piston|observer 2
 
 [iron]
 name = Farma żelaza
@@ -193,6 +264,10 @@ built = hopper
 active = hopper
 residents = villager
 signal = ~hopper_storage 1 6 10
+short = Żelazo
+profile = strong
+anchor = hopper 3
+anchor = lava 1
 
 # --- struktury swiata (rozpoznawane po blokach) ---
 [struct_village]

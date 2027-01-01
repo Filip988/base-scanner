@@ -75,6 +75,9 @@ public final class Store {
                 }
                 readMap(in, c.entities);
                 readMap(in, c.changes);
+                // aktywnosc to stan biezacej sesji, nie historia
+                c.changes.clear();
+                c.observations = 0;
                 if (version >= 3) {
                     readMap(in, c.peak);
                     readMap(in, c.peakEntities);

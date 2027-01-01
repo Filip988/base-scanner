@@ -22,6 +22,9 @@ public final class ChunkData {
     public final Map<String, Integer> peakEntities = new HashMap<>();
     /** Ile razy zaobserwowalismy zmiane danego bloku. */
     public final Map<String, Integer> changes = new HashMap<>();
+    /** Kiedy ostatnio cos sie zmienilo (ms); 0 = nigdy w tej sesji. Nie zapisywane. */
+    public long lastChange;
+    private boolean entitiesSeen;
     /** Ile kolejnych skanow (czyli ile czasu) obserwowalismy chunk. */
     public int observations;
     public static final int CELLS = 8;
@@ -40,7 +43,10 @@ public final class ChunkData {
             for (String id : ids) {
                 Stat a = blocks.get(id), b = fresh.get(id);
                 boolean changed = a == null || b == null || a.count != b.count || a.stateHash != b.stateHash;
-                if (changed) changes.merge(id, 1, Integer::sum);
+                if (changed) {
+                    changes.merge(id, 1, Integer::sum);
+                    lastChange = System.currentTimeMillis();
+                }
             }
             observations++;
         }
@@ -50,7 +56,15 @@ public final class ChunkData {
 
     /** Moby widac tylko z bliska: z daleka nie kasujemy tego, co juz widzielismy. */
     public void updateEntities(Map<String, Integer> fresh, boolean close) {
-        if (close) entities.clear();
+        if (close) {
+            // lezace itemy, ktorych przybywa lub ubywa, to slad pracy
+            if (entitiesSeen && !entities.getOrDefault("item", 0).equals(fresh.getOrDefault("item", 0))) {
+                changes.merge("@item", 1, Integer::sum);
+                lastChange = System.currentTimeMillis();
+            }
+            entitiesSeen = true;
+            entities.clear();
+        }
         fresh.forEach((id, n) -> entities.merge(id, n, Math::max));
         fresh.forEach((id, n) -> peakEntities.merge(id, n, Math::max));
     }
