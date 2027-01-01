@@ -32,6 +32,10 @@ public final class Signature {
     public final List<int[]> combos = new ArrayList<>();
     /** Zalanie: od ilu procent wyposazenia przy wodzie i jaka kara. */
     public int floodPercent, floodPenalty;
+    /** Ten obiekt ustepuje, gdy w tym samym miejscu jest ktorys z wymienionych. */
+    public final List<String> yieldsTo = new ArrayList<>();
+    /** Tyle pol rozlanej wody oznacza zalanie; 0 = nie sprawdzamy. */
+    public int spill;
     /** Bloki swiadczace o zniszczeniach i od ilu. */
     public Require grief;
 
@@ -86,6 +90,8 @@ public final class Signature {
                         cur.floodPercent = Integer.parseInt(a[0]);
                         cur.floodPenalty = Integer.parseInt(a[1]);
                     }
+                    case "yields_to" -> cur.yieldsTo.addAll(ids);
+                    case "spill" -> cur.spill = Integer.parseInt(v);
                     case "structure" -> cur.structure = v.equals("true");
                     case "dimension" -> cur.dimension = v;
                     case "residents" -> cur.residents.addAll(ids);

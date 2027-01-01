@@ -1,4 +1,4 @@
-# wersja 4
+# wersja 5
 # Sygnatury wykrywania. Kopia laduje w config/basescanner/signatures.txt - mozna ja edytowac.
 # signal = bloki(|) min pelne waga   -> im blizej "pelne", tym wiecej punktow
 # entity = moby(|)  min pelne waga
@@ -61,6 +61,7 @@ penalty = mossy_stone_bricks|cracked_stone_bricks 20 20
 penalty = spawner 1 20
 penalty = chiseled_sandstone 3 40
 active = furnace|blast_furnace|smoker|hopper|*_door|lever
+spill = 8
 
 # ========== FARMY (strong = wyrazne slady, noisy = latwo o pomylke) ==========
 [resin]
@@ -118,6 +119,11 @@ anchor = ~drip_cauldron|~piston_drip 6
 anchor = cauldron|lava_cauldron|water_cauldron 4
 anchor = piston|sticky_piston|observer 3
 anchor = hopper 1
+require = ~drip_source|~drip_cauldron 2
+yields_to = froglight|spawner|raid|iron
+penalty = spawner 1 50
+penalty = ochre_froglight|verdant_froglight|pearlescent_froglight 4 40
+penalty = @frog|@magma_cube 2 40
 
 [froglight]
 name = Farma froglightów

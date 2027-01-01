@@ -34,6 +34,10 @@ public final class Detector {
         for (Signature sig : signatures) {
             if (sig.dimension == null || sig.dimension.equals(dimension)) detectOne(chunks, sig, out);
         }
+        // jedna budowla = jedna farma: dripstone w farmie froglightow to tylko jej czesc
+        List<Finding> all = List.copyOf(out);
+        out.removeIf(f -> all.stream().anyMatch(o -> f.signature().yieldsTo.contains(o.signature().key)
+                && Math.hypot(o.x() - f.x(), o.z() - f.z()) < 48 && Math.abs(o.y() - f.y()) < 32));
         out.sort(Comparator.comparingInt(Finding::spotScore).reversed());
         return out;
     }
@@ -240,7 +244,11 @@ public final class Detector {
             activity = activity(cluster, sig, !damage.isEmpty(), reasons);
             boolean active = activity >= 20;
             int living = total(cluster, LIVING, false), wet = total(cluster, List.of("~wet"), false);
-            boolean flooded = sig.floodPercent > 0 && wet >= 2 && wet * 100 >= living * sig.floodPercent;
+            int spilled = total(cluster, List.of("~spill"), false);
+            boolean flooded = sig.floodPercent > 0 && wet >= 2 && wet * 100 >= living * sig.floodPercent
+                    || sig.spill > 0 && spilled >= sig.spill;
+            // przy zalaniu same drzwi nie dowodza, ze ktos tu mieszka
+            if (flooded && !machineWork(cluster)) active = false;
             int observations = cluster.stream().mapToInt(c -> c.observations).max().orElse(0);
             if (active) {
                 // praca ma pierwszenstwo przed woda i ubytkami
@@ -250,13 +258,15 @@ public final class Detector {
                 status = Finding.Status.BROKEN;
                 if (flooded) {
                     confidence -= sig.floodPenalty;
-                    reasons.add(0, "-" + sig.floodPenalty + "  rozlana woda przy wyposażeniu: " + wet + " z " + living);
+                    reasons.add(0, "-" + sig.floodPenalty + "  rozlana woda: " + spilled + " pól, mokre wyposażenie " + wet + "/" + living);
                 }
             } else if (observations >= DORMANT_OBSERVATIONS) {
                 status = Finding.Status.DORMANT;
             }
             reasons.addAll(0, damage);
         }
+        // ruina ma byc widoczna jako ruina, a nie znikac z mapy
+        if (status == Finding.Status.BROKEN) confidence = Math.max(MIN_CONFIDENCE, confidence);
         confidence = Math.max(0, Math.min(99, confidence));
         if (confidence < MIN_CONFIDENCE) return null;
 
@@ -275,6 +285,13 @@ public final class Detector {
                 + total(cluster, List.of("chest", "barrel", "beacon"), false) * 3)
                 - (status == Finding.Status.BROKEN ? 300 : 0);
         return new Finding(sig, at[0], at[1], at[2], confidence, activity, status, reasons, spot, counts, debug);
+    }
+
+    private static boolean machineWork(List<ChunkData> cluster) {
+        long now = System.currentTimeMillis();
+        return cluster.stream().filter(c -> now - c.lastChange <= FRESH_MILLIS).anyMatch(c -> c.changes.keySet()
+                .stream().anyMatch(id -> id.equals("furnace") || id.equals("blast_furnace") || id.equals("smoker")
+                        || id.equals("hopper")));
     }
 
     /** Srodek pasujacych blokow; bez nich srodek pierwszego chunka. */

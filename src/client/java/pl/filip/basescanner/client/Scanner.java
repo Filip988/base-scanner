@@ -136,7 +136,9 @@ final class Scanner {
     }
 
     private String blockId(int x, int y, int z) {
-        return BuiltInRegistries.BLOCK.getKey(level.getBlockState(new BlockPos(x, y, z)).getBlock()).getPath();
+        BlockState state = level.getBlockState(new BlockPos(x, y, z));
+        String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+        return id.equals("water") && !state.getFluidState().isSource() ? "flowing_water" : id;
     }
 
     private boolean inDripstoneCaves(int x, int y, int z) {

@@ -43,8 +43,40 @@ public final class Patterns {
     }
 
     private static boolean spilledWater(Lookup world, int x, int y, int z) {
-        if (!world.id(x, y, z).equals("water")) return false;
+        if (!isWater(world.id(x, y, z))) return false;
         return !isWaterWorks(world.id(x, y - 1, z)) && !near(world, x, y, z, SIDES, Patterns::isWaterWorks);
+    }
+
+    private static boolean isWater(String id) {
+        return id.equals("water") || id.equals("flowing_water");
+    }
+
+    private static boolean solid(Lookup world, int x, int y, int z) {
+        String id = world.id(x, y, z);
+        return !isAir(id) && !isWater(id);
+    }
+
+    /**
+     * Woda rozlana po pomieszczeniu: plytka, nie w korycie ani przy elementach farmy.
+     * Na otwartym terenie liczy sie tylko plynaca (jeziora to zrodla).
+     */
+    private static boolean loose(Lookup world, int x, int y, int z) {
+        if (!spilledWater(world, x, y, z) || isWater(world.id(x, y - 1, z))) return false;
+        if (solid(world, x + 1, y, z) && solid(world, x - 1, y, z)) return false;
+        if (solid(world, x, y, z + 1) && solid(world, x, y, z - 1)) return false;
+        if (world.id(x, y, z).equals("flowing_water")) return true;
+        for (int up = 1; up <= 6; up++) if (solid(world, x, y + up, z)) return true;
+        return false;
+    }
+
+    /** Pola rozlanej wody w poblizu wyposazenia (do 5 blokow w bok). */
+    public static List<int[]> spill(String id, int x, int y, int z, Lookup world) {
+        List<int[]> out = new ArrayList<>();
+        if (!isLiving(id)) return out;
+        for (int dx = -5; dx <= 5; dx++) for (int dz = -5; dz <= 5; dz++) for (int dy = -1; dy <= 0; dy++) {
+            if (loose(world, x + dx, y + dy, z + dz)) out.add(new int[]{x + dx, y + dy, z + dz});
+        }
+        return out;
     }
 
     public static List<String> at(String id, int x, int y, int z, boolean waterlogged, Lookup world) {
@@ -66,7 +98,7 @@ public final class Patterns {
                 // stalaktyt pod blokiem, nad ktorym stoi plyn
                 String above = world.id(x, y + 2, z);
                 if (PISTONS.stream().noneMatch(world.id(x, y + 1, z)::equals)
-                        && (above.equals("water") || above.equals("lava"))) out.add("~drip_source");
+                        && (isWater(above) || above.equals("lava"))) out.add("~drip_source");
                 for (int down = 1; down <= 10; down++) {
                     String below = world.id(x, y - down, z);
                     if (below.endsWith("cauldron")) { out.add("~drip_cauldron"); break; }
@@ -88,7 +120,7 @@ public final class Patterns {
                 if (wet) out.add("~wet");
                 for (int up = 1; up <= 6; up++) {
                     String above = world.id(x, y + up, z);
-                    if (!isAir(above) && !above.equals("water") && !above.equals("lava")) {
+                    if (!isAir(above) && !isWater(above) && !above.equals("lava")) {
                         out.add("~roofed");
                         break;
                     }

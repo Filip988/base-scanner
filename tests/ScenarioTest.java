@@ -115,6 +115,43 @@ public class ScenarioTest {
         r = taken.detect("base");
         check(r.size() == 1 && r.get(0).status() == Finding.Status.BROKEN, "rozebrana baza = uszkodzona, nie aktywna", r);
 
+        // grief: woda rozlana po calej bazie, nie dotyka bezposrednio wiekszosci sprzetu
+        World griefed = compactBase().fill(1, 63, 1, 9, 63, 9, "stone").fill(1, 64, 4, 9, 64, 7, "flowing_water");
+        r = griefed.scan(false, 0).detect("base");
+        check(r.size() == 1 && r.get(0).status() == Finding.Status.BROKEN, "zalana w ramach griefu = ruina", r);
+        World open = new World().fill(0, 63, 0, 12, 63, 12, "stone").set(2, 64, 2, "chest").set(3, 64, 2, "chest")
+                .set(5, 64, 2, "crafting_table").set(8, 64, 2, "furnace").fill(1, 64, 3, 9, 64, 6, "flowing_water");
+        r = open.scan(false, 0).detect("base");
+        check(r.size() == 1 && r.get(0).status() == Finding.Status.BROKEN, "rozlana woda bez dachu też", r);
+        World lake = compactBase().fill(1, 63, 11, 9, 64, 14, "water");
+        r = lake.scan(false, 0).detect("base");
+        check(r.get(0).status() != Finding.Status.BROKEN, "jezioro obok domu to nie ruina", r);
+
+        // farmy z dripstone w srodku
+        for (String other : new String[]{"spawner", "froglight"}) {
+            World mixed = new World();
+            for (int x = 0; x < 10; x++) {
+                mixed.set(x, 70, 0, "pointed_dripstone").set(x, 71, 0, "dripstone_block").set(x, 72, 0, "water")
+                        .set(x, 66, 0, "cauldron").set(x, 65, 0, "hopper").set(x, 64, 2, "glass");
+            }
+            if (other.equals("spawner")) mixed.set(4, 68, 4, "spawner").fill(0, 64, 5, 9, 64, 6, "glass");
+            mixed.scan(false, 0);
+            if (other.equals("froglight")) {
+                mixed.chunks.get(ChunkData.key(0, 0)).updateEntities(Map.of("frog", 4, "magma_cube", 5), true);
+            }
+            r = Detector.detect(mixed.chunks.values(), sigs, "overworld");
+            check(r.stream().anyMatch(f -> f.signature().key.equals(other))
+                    && r.stream().noneMatch(f -> f.signature().key.equals("dripstone")),
+                    other + " z dripstone nie jest farmą dripstone", r);
+        }
+        World spikes = new World();
+        for (int x = 0; x < 10; x++) {
+            spikes.set(x, 64, 0, "pointed_dripstone").set(x, 63, 0, "dripstone_block").set(x, 63, 1, "piston")
+                    .set(x, 62, 1, "hopper");
+        }
+        r = spikes.scan(false, 0).detect("dripstone");
+        check(r.isEmpty(), "kolce dripstone do zabijania mobów to nie farma dripstone", r);
+
         World cave = new World();
         for (int x = 0; x < 48; x += 2) for (int z = 0; z < 48; z += 3) {
             cave.set(x, 30, z, "pointed_dripstone").set(x, 31, z, "dripstone_block").set(x, 32, z, "water");

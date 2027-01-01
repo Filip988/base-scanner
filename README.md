@@ -5,7 +5,7 @@ Mod kliencki: podczas eksploracji szuka baz i farm i pokazuje je na mapie. Klawi
 ## Skąd wziąć .jar
 1. Zakładka **Actions** w tym repozytorium, ostatni przebieg **build** z zielonym znaczkiem.
 2. Na dole, w sekcji **Artifacts**, pobierz `basescanner` i rozpakuj.
-3. Plik `basescanner-0.4.0.jar` wrzuć do `.minecraft/mods` razem z **Fabric API dla 26.3**
+3. Plik `basescanner-0.4.1.jar` wrzuć do `.minecraft/mods` razem z **Fabric API dla 26.3**
    (wcześniej zainstaluj Fabric Loader dla 26.3).
 
 ## Obsługa
