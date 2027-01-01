@@ -237,7 +237,7 @@ public final class Detector {
         int activity = -1;
         Finding.Status status = Finding.Status.UNKNOWN;
         if (!sig.structure) {
-            activity = activity(cluster, sig, reasons);
+            activity = activity(cluster, sig, !damage.isEmpty(), reasons);
             boolean active = activity >= 20;
             int living = total(cluster, LIVING, false), wet = total(cluster, List.of("~wet"), false);
             boolean flooded = sig.floodPercent > 0 && wet >= 2 && wet * 100 >= living * sig.floodPercent;
@@ -326,7 +326,9 @@ public final class Detector {
         return new int[]{(int) Math.floor(sx / total), (int) Math.floor(sy / total), (int) Math.floor(sz / total)};
     }
 
-    private static int activity(List<ChunkData> cluster, Signature sig, List<String> reasons) {
+    private static int activity(List<ChunkData> cluster, Signature sig, boolean damaged, List<String> reasons) {
+        // w bazie i przy ubytkach znikanie blokow to rozbiorka, nie praca
+        boolean countsMatter = !damaged && !sig.profile.equals("base");
         int observations = 0, changes = 0, itemChanges = 0;
         Set<String> changed = new TreeSet<>();
         long now = System.currentTimeMillis();
@@ -334,8 +336,13 @@ public final class Detector {
             observations = Math.max(observations, c.observations);
             if (now - c.lastChange > FRESH_MILLIS) continue;
             for (var e : c.changes.entrySet()) {
-                if (e.getKey().equals("@item")) itemChanges += e.getValue();
-                else if (Signature.matches(sig.active, e.getKey())) { changes += e.getValue(); changed.add(e.getKey()); }
+                String id = e.getKey();
+                if (id.equals("@item")) { itemChanges += e.getValue(); continue; }
+                if (id.startsWith("#")) {
+                    if (!countsMatter) continue;
+                    id = id.substring(1);
+                }
+                if (Signature.matches(sig.active, id)) { changes += e.getValue(); changed.add(id); }
             }
         }
         if (changes == 0 && itemChanges == 0 && observations < MIN_OBSERVATIONS) return -1;

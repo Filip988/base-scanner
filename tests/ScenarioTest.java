@@ -108,6 +108,13 @@ public class ScenarioTest {
         r = stale.detect("base");
         check(r.get(0).status() != Finding.Status.ACTIVE, "praca sprzed godziny to już nie aktywność", r);
 
+        World taken = compactBase().scan(false, 0);
+        taken.fill(2, 64, 2, 8, 64, 3, "air");
+        taken.chunks.values().forEach(c -> c.update(new HashMap<>(), true));
+        taken.watch(false);
+        r = taken.detect("base");
+        check(r.size() == 1 && r.get(0).status() == Finding.Status.BROKEN, "rozebrana baza = uszkodzona, nie aktywna", r);
+
         World cave = new World();
         for (int x = 0; x < 48; x += 2) for (int z = 0; z < 48; z += 3) {
             cave.set(x, 30, z, "pointed_dripstone").set(x, 31, z, "dripstone_block").set(x, 32, z, "water");

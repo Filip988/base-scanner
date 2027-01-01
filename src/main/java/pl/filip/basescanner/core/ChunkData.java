@@ -42,9 +42,10 @@ public final class ChunkData {
             ids.addAll(fresh.keySet());
             for (String id : ids) {
                 Stat a = blocks.get(id), b = fresh.get(id);
-                boolean changed = a == null || b == null || a.count != b.count || a.stateHash != b.stateHash;
-                if (changed) {
-                    changes.merge(id, 1, Integer::sum);
+                // "#id" = zmienila sie liczba blokow, "id" = tylko ich stan
+                boolean count = a == null || b == null || a.count != b.count;
+                if (count || a.stateHash != b.stateHash) {
+                    changes.merge(count ? "#" + id : id, 1, Integer::sum);
                     lastChange = System.currentTimeMillis();
                 }
             }
