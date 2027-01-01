@@ -1,0 +1,23 @@
+# Base Scanner (Fabric, Minecraft 26.3)
+
+Mod kliencki: podczas eksploracji szuka baz i farm i pokazuje je na mapie. Klawisz **K** otwiera mapę.
+
+## Skąd wziąć .jar
+1. Zakładka **Actions** w tym repozytorium, ostatni przebieg **build** z zielonym znaczkiem.
+2. Na dole, w sekcji **Artifacts**, pobierz `basescanner` i rozpakuj.
+3. Plik `basescanner-0.1.0.jar` wrzuć do `.minecraft/mods` razem z **Fabric API dla 26.3**
+   (wcześniej zainstaluj Fabric Loader dla 26.3).
+
+## Obsługa
+- przeciąganie: przesuwanie mapy, kółko: zoom (nad listą: przewijanie)
+- lewy panel: włączanie typów, minimalna pewność, wymiar
+- kliknięcie znacznika lub pozycji w rankingu: powody oceny, kopiowanie współrzędnych, ukrywanie
+
+## Co oznaczają liczby
+- **Pewność** to punktacja poszlak, nie zmierzone prawdopodobieństwo.
+- **Działa** rośnie, gdy w trakcie obserwacji coś się zmienia. Postój chwilę w pobliżu.
+- Moby są widoczne tylko z bliska, więc farmy z mobami dostają pełną ocenę dopiero z niedaleka.
+
+Progi można zmieniać w `config/basescanner/signatures.txt`.
+
+Na publicznych serwerach taki mod jest zwykle zakazany. Sprawdź regulamin.

@@ -1,0 +1,29 @@
+name: build
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - name: testy logiki
+        run: |
+          javac -encoding UTF-8 -d /tmp/test src/main/java/pl/filip/basescanner/core/*.java tests/CoreTest.java
+          java -cp /tmp/test CoreTest
+      - name: budowanie
+        run: bash ./gradlew build --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: basescanner
+          path: build/libs/*.jar
+      - name: diagnostyka po nieudanym budowaniu
+        if: failure()
+        run: |
+          JAR=$(find ~/.gradle .gradle -name '*minecraft*.jar' -size +5M 2>/dev/null | head -20 | tr '\n' ':')
+          for c in client.gui.screens.Screen client.gui.GuiGraphicsExtractor world.level.chunk.LevelChunk world.level.chunk.LevelChunkSection client.Minecraft; do
+            echo "=== $c"; javap -cp "$JAR" net.minecraft.$c || true
+          done

@@ -1,0 +1,169 @@
+# Sygnatury wykrywania. Kopia laduje w config/basescanner/signatures.txt - mozna ja edytowac.
+# signal = bloki(|) min pelne waga   -> im blizej "pelne", tym wiecej punktow
+# entity = moby(|)  min pelne waga
+# penalty = bloki(|) min kara        -> oznaki naturalnej struktury
+# require = bloki|@mob min           -> bez tego obiektu nie ma (kilka linii = wszystkie)
+# built = bloki(|)                   -> bez zadnego z nich wynik max 35%
+# active = bloki(|)                  -> zmiany ich stanu oznaczaja, ze cos pracuje
+
+[base]
+name = Baza
+color = FF4D4D
+require = chest|trapped_chest|barrel|*shulker_box|ender_chest 2
+signal = chest|trapped_chest|barrel 2 30 25
+signal = *shulker_box 1 10 20
+signal = *_bed 1 3 10
+signal = crafting_table 1 2 8
+signal = furnace|blast_furnace|smoker 1 8 8
+signal = enchanting_table|anvil|*_anvil|brewing_stand 1 3 12
+signal = ender_chest|beacon 1 2 15
+signal = nether_portal 1 10 5
+signal = *_sign|torch|wall_torch|lantern 3 20 7
+built = *shulker_box|crafting_table|furnace|enchanting_table|ender_chest|beacon|*_bed|hopper|anvil
+penalty = bell 1 35
+penalty = trial_spawner|vault 1 60
+penalty = sculk_shrieker|reinforced_deepslate 1 50
+penalty = end_portal_frame 1 40
+penalty = cobweb 8 25
+active = furnace|blast_furnace|smoker|hopper
+
+[resin]
+name = Farma żywicy
+color = FF9A1F
+require = creaking_heart 4
+signal = creaking_heart 4 30 40
+signal = resin_clump 1 30 10
+signal = hopper 1 10 25
+signal = piston|sticky_piston|observer|dispenser|redstone_wire 2 20 20
+built = hopper|piston|sticky_piston|observer|dispenser|redstone_wire
+active = resin_clump|creaking_heart|piston|sticky_piston
+
+[sniffer]
+name = Farma snifferów
+color = 3FBF6F
+require = @sniffer 2
+entity = sniffer 2 12 50
+signal = hopper 1 20 25
+signal = moss_block|grass_block|podzol|rooted_dirt|mud 20 120 5
+signal = *_fence|*_wall|*glass|*_fence_gate 8 60 10
+signal = torchflower_crop|pitcher_crop|torchflower|pitcher_plant 1 10 10
+built = hopper|*_fence|*_fence_gate|*glass|rail|powered_rail
+active = hopper|torchflower_crop|pitcher_crop
+
+[dripstone]
+name = Farma dripstone
+color = C9A27A
+require = pointed_dripstone 16
+signal = pointed_dripstone 16 150 25
+signal = dripstone_block 8 80 10
+signal = piston|sticky_piston|observer 2 30 30
+signal = hopper 1 12 20
+signal = cauldron|lava_cauldron|water_cauldron 2 30 15
+built = piston|sticky_piston|observer|hopper|cauldron|lava_cauldron
+active = pointed_dripstone|piston|sticky_piston|lava_cauldron|water_cauldron
+
+[froglight]
+name = Farma froglightów
+color = B16CFF
+require = @frog 1
+entity = frog 1 6 35
+entity = magma_cube 1 10 15
+signal = hopper 1 16 25
+signal = ochre_froglight|verdant_froglight|pearlescent_froglight 1 20 5
+signal = *glass|*_slab|*_trapdoor 20 100 10
+signal = piston|observer|redstone_wire|powered_rail 2 20 10
+built = hopper|piston|observer|redstone_wire|powered_rail|*glass|*_trapdoor
+active = hopper|piston
+
+[bamboo]
+name = Farma bambusa
+color = 8FD63A
+require = bamboo 24
+require = piston|sticky_piston|observer|hopper 2
+signal = bamboo 24 200 20
+signal = piston|sticky_piston 4 40 30
+signal = observer 1 16 20
+signal = hopper|hopper_minecart 1 16 20
+signal = redstone_wire|powered_rail 2 30 10
+built = piston|sticky_piston|observer|hopper
+active = bamboo|piston|sticky_piston|observer
+
+[kelp]
+name = Farma kelpu
+color = 2AA198
+require = kelp|kelp_plant 24
+require = piston|sticky_piston|observer|hopper 2
+signal = kelp|kelp_plant 24 300 20
+signal = piston|sticky_piston 4 40 30
+signal = observer 1 16 20
+signal = hopper 1 16 20
+signal = *glass 8 100 10
+built = piston|sticky_piston|observer|hopper
+active = kelp|kelp_plant|piston|sticky_piston|observer
+
+[bonemeal]
+name = Farma mączki kostnej
+color = E8E8D0
+require = composter 2
+require = hopper 2
+signal = composter 2 24 30
+signal = hopper 2 30 25
+signal = moss_block 4 40 15
+signal = dispenser 1 6 15
+signal = piston|sticky_piston|observer 2 20 15
+built = hopper|dispenser|piston
+active = composter|moss_block|piston
+
+[raid]
+name = Farma rajdów / totemów
+color = FFD23F
+require = @pillager|@vindicator|@evoker|@ravager|@witch|@villager 1
+require = hopper 1
+entity = pillager|vindicator|evoker|ravager 1 6 35
+entity = villager 1 3 15
+signal = hopper 1 20 25
+signal = lava|magma_block|campfire|soul_campfire 1 10 10
+signal = *_trapdoor|*glass|*_slab 20 150 10
+signal = redstone_wire|piston|sticky_piston|dispenser|observer 2 20 10
+penalty = bell 1 30
+built = hopper|dispenser|piston|redstone_wire
+active = hopper|redstone_wire|dispenser
+
+[spawner]
+name = Farma na spawnerze
+color = 4DA6FF
+require = spawner 1
+signal = spawner 1 2 30
+signal = hopper 1 10 35
+signal = *glass|*_trapdoor|*_slab|*sign 4 40 15
+signal = chest|barrel 1 6 10
+built = hopper|*glass|*_trapdoor
+penalty = cobweb 8 30
+active = hopper
+
+[crops]
+name = Farma upraw
+color = D4E157
+require = wheat|carrots|potatoes|beetroots|nether_wart|sugar_cane|cactus|melon|pumpkin 48
+signal = wheat|carrots|potatoes|beetroots|nether_wart|sugar_cane|cactus|melon|pumpkin 48 300 35
+signal = hopper 1 16 25
+signal = piston|sticky_piston|observer|dispenser 1 20 25
+signal = farmland|water|soul_sand 16 150 10
+penalty = bell 1 35
+built = hopper|piston|sticky_piston|observer|dispenser
+active = wheat|carrots|potatoes|beetroots|nether_wart|sugar_cane|cactus|piston
+
+[iron]
+name = Farma żelaza
+color = B0BEC5
+require = @villager 3
+require = hopper 1
+entity = villager 3 6 30
+entity = iron_golem 1 2 20
+entity = zombie 1 1 15
+signal = hopper 1 12 20
+signal = lava|water 2 20 5
+signal = *glass|*_slab 20 100 10
+penalty = bell 1 40
+built = hopper
+active = hopper

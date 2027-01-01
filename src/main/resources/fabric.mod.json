@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "basescanner",
+  "version": "${version}",
+  "name": "Base Scanner",
+  "description": "Szuka baz i farm w okolicy i pokazuje je na mapie.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["pl.filip.basescanner.client.BaseScannerClient"] },
+  "depends": { "fabricloader": ">=0.20.1", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
+}

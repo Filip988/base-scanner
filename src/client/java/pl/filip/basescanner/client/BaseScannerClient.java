@@ -1,0 +1,30 @@
+package pl.filip.basescanner.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+
+public class BaseScannerClient implements ClientModInitializer {
+    @Override
+    public void onInitializeClient() {
+        Scanner scanner = new Scanner();
+        KeyMapping open = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.basescanner.open",
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_K, KeyMapping.Category.MISC));
+
+        ClientChunkEvents.CHUNK_LOAD.register((level, chunk) ->
+                scanner.onChunkLoad(level, chunk.getPos().x(), chunk.getPos().z()));
+        ClientChunkEvents.CHUNK_UNLOAD.register((level, chunk) ->
+                scanner.onChunkUnload(chunk.getPos().x(), chunk.getPos().z()));
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            scanner.tick(mc);
+            while (open.consumeClick()) {
+                if (mc.level != null) mc.gui.setScreen(new MapScreen(scanner));
+            }
+        });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> scanner.save());
+    }
+}

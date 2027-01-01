@@ -1,0 +1,51 @@
+package pl.filip.basescanner.core;
+
+import java.util.*;
+
+/** To, co zapamietalismy o jednym chunku. */
+public final class ChunkData {
+    public static final class Stat {
+        public int count;
+        public long stateHash;
+        public long sumX, sumY, sumZ;
+
+        public void add(int x, int y, int z, int hash) {
+            count++; stateHash += hash; sumX += x; sumY += y; sumZ += z;
+        }
+    }
+
+    public final int cx, cz;
+    public Map<String, Stat> blocks = new HashMap<>();
+    public final Map<String, Integer> entities = new HashMap<>();
+    /** Ile razy zaobserwowalismy zmiane danego bloku. */
+    public final Map<String, Integer> changes = new HashMap<>();
+    /** Ile kolejnych skanow (czyli ile czasu) obserwowalismy chunk. */
+    public int observations;
+    /** Kolory terenu 4x4 (RGB), 0 = brak. */
+    public final int[] terrain = new int[16];
+
+    public ChunkData(int cx, int cz) { this.cx = cx; this.cz = cz; }
+
+    /** Podmienia wynik skanu i liczy zmiany wzgledem poprzedniego. */
+    public void update(Map<String, Stat> fresh, boolean sameSession) {
+        if (sameSession) {
+            Set<String> ids = new HashSet<>(blocks.keySet());
+            ids.addAll(fresh.keySet());
+            for (String id : ids) {
+                Stat a = blocks.get(id), b = fresh.get(id);
+                boolean changed = a == null || b == null || a.count != b.count || a.stateHash != b.stateHash;
+                if (changed) changes.merge(id, 1, Integer::sum);
+            }
+            observations++;
+        }
+        blocks = fresh;
+    }
+
+    /** Moby widac tylko z bliska: z daleka nie kasujemy tego, co juz widzielismy. */
+    public void updateEntities(Map<String, Integer> fresh, boolean close) {
+        if (close) entities.clear();
+        fresh.forEach((id, n) -> entities.merge(id, n, Math::max));
+    }
+
+    public static long key(int cx, int cz) { return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL); }
+}
