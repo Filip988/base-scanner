@@ -12,6 +12,7 @@ public class BaseScannerClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Scanner scanner = new Scanner();
+        Players players = new Players(scanner);
         KeyMapping open = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.basescanner.open",
                 InputConstants.Type.KEYBOARD, InputConstants.KEY_K, KeyMapping.Category.MISC));
 
@@ -21,10 +22,15 @@ public class BaseScannerClient implements ClientModInitializer {
                 scanner.onChunkUnload(chunk.getPos().x(), chunk.getPos().z()));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             scanner.tick(mc);
+            players.tick(mc);
+            WorldMarkers.tick(mc, scanner);
             while (open.consumeClick()) {
                 if (mc.level != null) mc.gui.setScreen(new MapScreen(scanner));
             }
         });
-        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> scanner.save());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
+            scanner.save();
+            scanner.saveSettings();
+        });
     }
 }

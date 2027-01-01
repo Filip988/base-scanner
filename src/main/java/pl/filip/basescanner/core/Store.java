@@ -7,7 +7,7 @@ import java.util.zip.*;
 
 /** Zapis danych jednego wymiaru (binarny, skompresowany). */
 public final class Store {
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
 
     public static void save(Path file, Collection<ChunkData> chunks) throws IOException {
         Files.createDirectories(file.getParent());
@@ -21,6 +21,7 @@ public final class Store {
                 out.writeInt(c.cz);
                 out.writeInt(c.observations);
                 for (int t : c.terrain) out.writeInt(t);
+                for (short h : c.heights) out.writeShort(h);
                 out.writeInt(c.blocks.size());
                 for (var e : c.blocks.entrySet()) {
                     out.writeUTF(e.getKey());
@@ -43,12 +44,22 @@ public final class Store {
         if (!Files.exists(file)) return result;
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(
                 new GZIPInputStream(Files.newInputStream(file))))) {
-            if (in.readInt() != VERSION) return result;
+            int version = in.readInt();
+            if (version < 1 || version > VERSION) throw new IOException("nieznana wersja danych " + version);
             int n = in.readInt();
             for (int i = 0; i < n; i++) {
                 ChunkData c = new ChunkData(in.readInt(), in.readInt());
                 c.observations = in.readInt();
-                for (int t = 0; t < 16; t++) c.terrain[t] = in.readInt();
+                if (version == 1) {
+                    // stary format 4x4 -> 8x8
+                    for (int t = 0; t < 16; t++) {
+                        int color = in.readInt(), x = (t % 4) * 2, z = (t / 4) * 2;
+                        for (int dz = 0; dz < 2; dz++) for (int dx = 0; dx < 2; dx++) c.terrain[(z + dz) * 8 + x + dx] = color;
+                    }
+                } else {
+                    for (int t = 0; t < c.terrain.length; t++) c.terrain[t] = in.readInt();
+                    for (int t = 0; t < c.heights.length; t++) c.heights[t] = in.readShort();
+                }
                 int blocks = in.readInt();
                 for (int b = 0; b < blocks; b++) {
                     String id = in.readUTF();

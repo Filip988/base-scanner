@@ -12,6 +12,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -26,9 +27,7 @@ import pl.filip.basescanner.core.*;
 /** Skanuje po kawalku to, co gra i tak ma zaladowane. Wszystko na watku klienta. */
 final class Scanner {
     private static final Logger LOG = LoggerFactory.getLogger("basescanner");
-    private static final long BUDGET_NANOS = 3_000_000;
     private static final int RESCAN_TICKS = 100;
-    private static final int RESCAN_RADIUS = 6;
 
     private record Info(String id, int hash) {}
 
@@ -43,11 +42,15 @@ final class Scanner {
     private ClientLevel level;
     private Path worldDir;
     String dimension = "overworld";
-    boolean enabled = true;
+    final Settings settings;
+    final List<Mark> favorites = new ArrayList<>();
+    final List<Mark> logouts = new ArrayList<>();
+    private final Set<String> notified = new HashSet<>();
     private int ticks;
 
     Scanner() {
         signatures = loadSignatures();
+        settings = Settings.load(dir.resolve("settings.properties"));
     }
 
     private List<Signature> loadSignatures() {
@@ -84,16 +87,16 @@ final class Scanner {
 
     void tick(Minecraft mc) {
         if (mc.level != level) switchLevel(mc, mc.level);
-        if (level == null || mc.player == null || !enabled) return;
+        if (level == null || mc.player == null || !settings.scanEnabled) return;
         ticks++;
 
         if (ticks % RESCAN_TICKS == 0) {
             int px = mc.player.blockPosition().getX() >> 4, pz = mc.player.blockPosition().getZ() >> 4;
-            for (int dx = -RESCAN_RADIUS; dx <= RESCAN_RADIUS; dx++)
-                for (int dz = -RESCAN_RADIUS; dz <= RESCAN_RADIUS; dz++) queue.add(ChunkData.key(px + dx, pz + dz));
+            for (int dx = -settings.rescanRadius; dx <= settings.rescanRadius; dx++)
+                for (int dz = -settings.rescanRadius; dz <= settings.rescanRadius; dz++) queue.add(ChunkData.key(px + dx, pz + dz));
         }
 
-        long end = System.nanoTime() + BUDGET_NANOS;
+        long end = System.nanoTime() + settings.scanMillis * 1_000_000L;
         Iterator<Long> it = queue.iterator();
         while (it.hasNext() && System.nanoTime() < end) {
             long key = it.next();
@@ -102,6 +105,7 @@ final class Scanner {
         }
 
         if (ticks % 40 == 0) scanEntities(mc);
+        if (ticks % 200 == 0 && settings.notifications) notifyNew(mc);
         if (ticks % 2400 == 0) save();
     }
 
@@ -147,8 +151,9 @@ final class Scanner {
     private void terrain(ChunkData chunkData) {
         boolean nether = dimension.equals("the_nether");
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (int i = 0; i < 16; i++) {
-            int x = chunkData.cx * 16 + (i % 4) * 4 + 2, z = chunkData.cz * 16 + (i / 4) * 4 + 2;
+        int n = ChunkData.CELLS, step = 16 / n;
+        for (int i = 0; i < n * n; i++) {
+            int x = chunkData.cx * 16 + (i % n) * step + 1, z = chunkData.cz * 16 + (i / n) * step + 1;
             int y;
             if (nether) {
                 // pod bedrockowym dachem: pierwsze powietrze, potem pierwsza podloga
@@ -158,8 +163,37 @@ final class Scanner {
             } else {
                 y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
             }
-            pos.set(x, y, z);
-            chunkData.terrain[i] = level.getBlockState(pos).getMapColor(level, pos).col;
+            // szklo i podobne nie maja koloru na mapie, wiec schodzimy nizej
+            int color = 0;
+            for (int down = 0; down < 64 && color == 0 && y - down >= level.getMinY(); down++) {
+                pos.set(x, y - down, z);
+                color = level.getBlockState(pos).getMapColor(level, pos).col;
+            }
+            // brak koloru (dane jeszcze nie dotarly) nie kasuje tego, co juz mamy
+            if (color != 0) {
+                chunkData.terrain[i] = color;
+                chunkData.heights[i] = (short) y;
+            }
+        }
+    }
+
+    /** Komunikat nad paskiem, gdy w poblizu pojawi sie nowy mocny wynik. */
+    private void notifyNew(Minecraft mc) {
+        int px = mc.player.blockPosition().getX() >> 4, pz = mc.player.blockPosition().getZ() >> 4;
+        List<ChunkData> near = new ArrayList<>();
+        for (int dx = -12; dx <= 12; dx++) for (int dz = -12; dz <= 12; dz++) {
+            ChunkData c = data.get(ChunkData.key(px + dx, pz + dz));
+            if (c != null) near.add(c);
+        }
+        Finding announce = null;
+        for (Finding f : Detector.detect(near, signatures)) {
+            if (f.confidence() < settings.notifyConfidence || settings.hiddenTypes.contains(f.signature().key)
+                    || ignored.contains(f.id())) continue;
+            if (notified.add(f.id()) && announce == null) announce = f;
+        }
+        if (announce != null) {
+            mc.player.sendOverlayMessage(Component.literal("Base Scanner: " + announce.signature().name + " "
+                    + announce.confidence() + "% (" + announce.x() + " " + announce.z() + ")"));
         }
     }
 
@@ -192,6 +226,9 @@ final class Scanner {
         scannedSinceLoad.clear();
         data = new HashMap<>();
         ignored.clear();
+        favorites.clear();
+        logouts.clear();
+        notified.clear();
         if (next == null) { worldDir = null; return; }
 
         String server = "nieznany";
@@ -200,6 +237,8 @@ final class Scanner {
         worldDir = dir.resolve("data").resolve(server.replaceAll("[^A-Za-z0-9._-]", "_"));
         dimension = next.dimension().identifier().getPath();
         data = load(dimension);
+        favorites.addAll(Mark.load(worldDir.resolve("favorites.tsv")));
+        logouts.addAll(Mark.load(worldDir.resolve("logouts.tsv")));
         try {
             Path file = worldDir.resolve("ignored.txt");
             if (Files.exists(file)) ignored.addAll(Files.readAllLines(file));
@@ -231,6 +270,37 @@ final class Scanner {
             Store.save(worldDir.resolve(dimension + ".dat"), data.values());
         } catch (IOException e) {
             LOG.error("Nie mozna zapisac danych", e);
+        }
+    }
+
+    Mark favoriteOf(String dim, Finding f) {
+        for (Mark m : favorites) if (m.sameSpot(dim, f.signature().key, f.x(), f.z())) return m;
+        return null;
+    }
+
+    void toggleFavorite(String dim, Finding f) {
+        Mark existing = favoriteOf(dim, f);
+        if (existing != null) favorites.remove(existing);
+        else favorites.add(new Mark(dim, f.signature().key, f.signature().name, f.signature().color,
+                f.x(), f.y(), f.z(), f.confidence(), System.currentTimeMillis()));
+        saveMarks();
+    }
+
+    void saveMarks() {
+        if (worldDir == null) return;
+        try {
+            Mark.save(worldDir.resolve("favorites.tsv"), favorites);
+            Mark.save(worldDir.resolve("logouts.tsv"), logouts);
+        } catch (IOException e) {
+            LOG.warn("Nie mozna zapisac punktow", e);
+        }
+    }
+
+    void saveSettings() {
+        try {
+            settings.save(dir.resolve("settings.properties"));
+        } catch (IOException e) {
+            LOG.warn("Nie mozna zapisac ustawien", e);
         }
     }
 

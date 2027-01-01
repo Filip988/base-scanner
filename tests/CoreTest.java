@@ -75,6 +75,51 @@ public class CoreTest {
         check(back.blocks.get("piston").count == 20 && back.observations == c.observations
                 && back.changes.equals(c.changes), "zapis i odczyt");
 
+        c.terrain[63] = 0x123456; c.heights[63] = -30;
+        Store.save(tmp, List.of(c));
+        back = Store.load(tmp).get(ChunkData.key(0, 0));
+        check(back.terrain[63] == 0x123456 && back.heights[63] == -30, "zapis terenu 8x8");
+
+        Path v1 = tmp.resolveSibling("v1.dat");
+        try (var out = new java.io.DataOutputStream(new java.util.zip.GZIPOutputStream(Files.newOutputStream(v1)))) {
+            out.writeInt(1); out.writeInt(1); out.writeInt(2); out.writeInt(3); out.writeInt(7);
+            for (int i = 0; i < 16; i++) out.writeInt(100 + i);
+            out.writeInt(0); out.writeInt(0); out.writeInt(0);
+        }
+        ChunkData old = Store.load(v1).get(ChunkData.key(2, 3));
+        check(old.observations == 7 && old.terrain[0] == 100 && old.terrain[9] == 100 && old.terrain[63] == 115,
+                "dane z wersji 0.1.0 się wczytują");
+
+        Settings st = new Settings();
+        st.minConfidence = 50;
+        Signature bs = sigs.get(0);
+        Finding near = new Finding(bs, 10, 64, 0, 55, -1, List.of(), 100);
+        Finding far = new Finding(bs, 2000, 64, 0, 90, -1, List.of(), 900);
+        Finding weak = new Finding(bs, 0, 64, 0, 40, -1, List.of(), 400);
+        var input = List.of(near, far, weak);
+        check(st.apply(input, Set.of(), 0, 0).equals(List.of(far, near)), "filtr pewności i sortowanie");
+        st.maxDistance = 500;
+        check(st.apply(input, Set.of(), 0, 0).equals(List.of(near)), "filtr dystansu");
+        check(st.apply(input, Set.of(), Double.NaN, Double.NaN).size() == 2, "inny wymiar: bez filtra dystansu");
+        st.maxDistance = Settings.DISTANCE_UNLIMITED;
+        st.sort = Settings.Sort.ODLEGLOSC;
+        check(st.apply(input, Set.of(), 0, 0).get(0).equals(near), "sortowanie po odległości");
+        st.hiddenTypes.add("base");
+        check(st.apply(input, Set.of(), 0, 0).isEmpty(), "ukryty typ");
+        Path sf = tmp.resolveSibling("s.properties");
+        st.save(sf);
+        Settings loaded = Settings.load(sf);
+        check(loaded.minConfidence == 50 && loaded.sort == Settings.Sort.ODLEGLOSC
+                && loaded.hiddenTypes.equals(st.hiddenTypes), "zapis ustawień");
+
+        Mark mark = new Mark("overworld", "base", "Baza\tx", 0xFF0000, 10, 64, -20, 80, 123L);
+        Path mf = tmp.resolveSibling("m.tsv");
+        Mark.save(mf, List.of(mark));
+        Mark read = Mark.load(mf).get(0);
+        check(read.name().equals("Baza x") && read.z() == -20 && read.time() == 123L, "zapis ulubionych i logoutów");
+        check(read.sameSpot("overworld", "base", 30, -20) && !read.sameSpot("the_nether", "base", 10, -20),
+                "ulubiony rozpoznaje swój spot");
+
         var many = new ArrayList<ChunkData>();
         for (int i = 0; i < 20000; i++) many.add(chunk(i % 200 * 2, i / 200 * 2, "chest", 2, "crafting_table", 1));
         long t = System.nanoTime();

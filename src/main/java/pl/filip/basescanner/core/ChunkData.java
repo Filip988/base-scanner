@@ -21,8 +21,11 @@ public final class ChunkData {
     public final Map<String, Integer> changes = new HashMap<>();
     /** Ile kolejnych skanow (czyli ile czasu) obserwowalismy chunk. */
     public int observations;
-    /** Kolory terenu 4x4 (RGB), 0 = brak. */
-    public final int[] terrain = new int[16];
+    public static final int CELLS = 8;
+    /** Kolory terenu 8x8 (RGB), 0 = brak. */
+    public final int[] terrain = new int[CELLS * CELLS];
+    /** Wysokosci tych samych punktow, do cieniowania. */
+    public final short[] heights = new short[CELLS * CELLS];
 
     public ChunkData(int cx, int cz) { this.cx = cx; this.cz = cz; }
 

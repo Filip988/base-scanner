@@ -3,81 +3,70 @@ package pl.filip.basescanner.client;
 import java.util.*;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
 
 import pl.filip.basescanner.core.*;
 
-/** Mapa: filtry po lewej, mapa w srodku, ranking po prawej. */
-final class MapScreen extends Screen {
-    private static final int LEFT = 100, RIGHT = 136, ROW = 22;
-    private static final int PANEL = 0xF0181A20, TEXT = 0xFFE8E8E8, DIM = 0xFF9097A6;
+/** Mapa: filtry po lewej, mapa w srodku, ranking i ulubione po prawej. */
+final class MapScreen extends UiScreen {
+    private static final int LEFT = 124, RIGHT = 140, ROW = 24;
     private static final String[] DIMENSIONS = {"overworld", "the_nether", "the_end"};
-    private static final int[] THRESHOLDS = {15, 35, 50, 70, 85};
+    private static final String[] DIMENSION_NAMES = {"Ziemia", "Nether", "End"};
 
-    // ustawienia pamietane miedzy otwarciami mapy
-    private static final Set<String> HIDDEN = new HashSet<>();
-    private static int threshold = 1;
-    private static double scale = 0.5;
-
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
+    private static boolean favoritesTab;
 
     private final Scanner scanner;
-    private final List<Hit> hits = new ArrayList<>();
+    private final Settings settings;
     private String viewDim;
     private Map<Long, ChunkData> viewData;
-    private List<Finding> all = List.of();
+    private List<Finding> all = List.of(), shown = List.of();
     private Finding selected;
+    private Mark selectedMark;
     private double centerX, centerZ;
     private boolean dragging, centered;
     private int listScroll;
     private long lastDetect;
 
     MapScreen(Scanner scanner) {
-        super(Component.literal("Base Scanner"));
+        super("Base Scanner");
         this.scanner = scanner;
+        this.settings = scanner.settings;
         this.viewDim = scanner.dimension;
         this.viewData = scanner.data;
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return false;
+    public void onClose() {
+        scanner.saveSettings();
+        super.onClose();
     }
 
     private boolean here() {
-        return viewDim.equals(scanner.dimension);
-    }
-
-    private List<Finding> visible() {
-        List<Finding> out = new ArrayList<>();
-        for (Finding f : all) {
-            if (f.confidence() >= THRESHOLDS[threshold] && !HIDDEN.contains(f.signature().key)
-                    && !scanner.ignored.contains(f.id())) out.add(f);
-        }
-        return out;
+        return viewDim.equals(scanner.dimension) && minecraft.player != null;
     }
 
     private void refresh() {
-        if (System.currentTimeMillis() - lastDetect < 3000) return;
-        lastDetect = System.currentTimeMillis();
-        if (here()) viewData = scanner.data;
-        all = Detector.detect(viewData.values(), scanner.signatures);
+        if (System.currentTimeMillis() - lastDetect >= 3000) {
+            lastDetect = System.currentTimeMillis();
+            if (viewDim.equals(scanner.dimension)) viewData = scanner.data;
+            all = Detector.detect(viewData.values(), scanner.signatures);
+        }
+        shown = settings.apply(all, scanner.ignored,
+                here() ? minecraft.player.getX() : Double.NaN, here() ? minecraft.player.getZ() : Double.NaN);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        beginFrame(mx, my);
         if (!centered && minecraft.player != null) {
             centerOnPlayer();
             centered = true;
         }
         refresh();
-        hits.clear();
-        drawMap(g, mouseX, mouseY);
+        drawMap(g);
         drawFilters(g);
-        drawRanking(g);
-        if (selected != null) drawDetails(g);
+        drawList(g);
+        if (selected != null || selectedMark != null) drawDetails(g);
     }
 
     private void centerOnPlayer() {
@@ -86,193 +75,398 @@ final class MapScreen extends Screen {
     }
 
     private int screenX(double worldX) {
-        return (int) Math.floor(LEFT + (width - LEFT - RIGHT) / 2.0 + (worldX - centerX) * scale);
+        return (int) Math.floor(LEFT + (width - LEFT - RIGHT) / 2.0 + (worldX - centerX) * settings.zoom);
     }
 
     private int screenY(double worldZ) {
-        return (int) Math.floor(height / 2.0 + (worldZ - centerZ) * scale);
+        return (int) Math.floor(height / 2.0 + (worldZ - centerZ) * settings.zoom);
     }
 
-    private void drawMap(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        int x0 = LEFT, x1 = width - RIGHT;
-        g.fill(x0, 0, x1, height, 0xFF0C0D11);
-        g.enableScissor(x0, 0, x1, height);
-        double chunkPx = 16 * scale;
+    // --- mapa ---
+
+    private int cellColor(ChunkData c, int x, int z) {
+        int n = ChunkData.CELLS, color = c.terrain[z * n + x];
+        if (color == 0) return 0;
+        // lekko przygaszone kolory, zeby znaczniki sie wybijaly
+        double light = 0.78;
+        if (settings.shading) {
+            int other = z > 0 ? z - 1 : z + 1;
+            int diff = c.heights[z * n + x] - c.heights[other * n + x];
+            if (z == 0) diff = -diff;
+            light += Math.max(-0.16, Math.min(0.16, diff * 0.05));
+        }
+        int r = (int) (((color >> 16) & 255) * light), gr = (int) (((color >> 8) & 255) * light);
+        int b = (int) ((color & 255) * light);
+        return 0xFF000000 | r << 16 | gr << 8 | b;
+    }
+
+    private void drawTerrain(GuiGraphicsExtractor g) {
+        double chunkPx = 16 * settings.zoom;
+        // mniej szczegolow przy oddaleniu, zeby nie bylo zaciec
+        int cells = chunkPx >= 24 ? 8 : chunkPx >= 12 ? 4 : chunkPx >= 7 ? 2 : 1;
+        int block = 16 / cells, skip = ChunkData.CELLS / cells;
         for (ChunkData c : viewData.values()) {
             int sx = screenX(c.cx * 16), sy = screenY(c.cz * 16);
-            if (sx > x1 || sy > height || sx + chunkPx < x0 || sy + chunkPx < 0) continue;
-            if (chunkPx < 12) {
-                g.fill(sx, sy, screenX(c.cx * 16 + 16), screenY(c.cz * 16 + 16), 0xFF000000 | c.terrain[5]);
-                continue;
-            }
-            for (int i = 0; i < 16; i++) {
-                int bx = c.cx * 16 + (i % 4) * 4, bz = c.cz * 16 + (i / 4) * 4;
-                g.fill(screenX(bx), screenY(bz), screenX(bx + 4), screenY(bz + 4), 0xFF000000 | c.terrain[i]);
+            if (sx > width - RIGHT || sy > height || sx + chunkPx < LEFT || sy + chunkPx < 0) continue;
+            for (int z = 0; z < cells; z++) {
+                int y0 = screenY(c.cz * 16 + z * block), y1 = screenY(c.cz * 16 + (z + 1) * block);
+                // sasiednie pola w tym samym kolorze laczymy w jeden prostokat
+                int start = 0, color = cellColor(c, 0, z * skip);
+                for (int x = 1; x <= cells; x++) {
+                    int next = x < cells ? cellColor(c, x * skip, z * skip) : 1;
+                    if (next == color) continue;
+                    if (color != 0) g.fill(screenX(c.cx * 16 + start * block), y0, screenX(c.cx * 16 + x * block), y1, color);
+                    start = x;
+                    color = next;
+                }
             }
         }
+    }
 
-        Finding hovered = null;
-        List<Finding> shown = visible();
+    private void drawGrid(GuiGraphicsExtractor g) {
+        int step = settings.zoom >= 1 ? 64 : settings.zoom >= 0.3 ? 256 : 1024;
+        double halfW = (width - LEFT - RIGHT) / 2.0 / settings.zoom, halfH = height / 2.0 / settings.zoom;
+        for (long x = Math.floorDiv((long) (centerX - halfW), step) * step; x <= centerX + halfW; x += step) {
+            g.fill(screenX(x), 0, screenX(x) + 1, height, 0x30FFFFFF);
+        }
+        for (long z = Math.floorDiv((long) (centerZ - halfH), step) * step; z <= centerZ + halfH; z += step) {
+            g.fill(LEFT, screenY(z), width - RIGHT, screenY(z) + 1, 0x30FFFFFF);
+        }
+    }
+
+    private boolean onMap(int sx, int sy) {
+        return sx > LEFT - 8 && sx < width - RIGHT + 8 && sy > -8 && sy < height + 8;
+    }
+
+    private void marker(GuiGraphicsExtractor g, int sx, int sy, int r, int color, boolean highlight) {
+        g.fill(sx - r - 1, sy - r - 1, sx + r + 1, sy + r + 1, highlight ? 0xFFFFFFFF : 0xFF000000);
+        g.fill(sx - r, sy - r, sx + r, sy + r, 0xFF000000 | color);
+    }
+
+    private void drawMap(GuiGraphicsExtractor g) {
+        int x0 = LEFT, x1 = width - RIGHT;
+        g.fill(x0, 0, x1, height, 0xFF0D0F15);
+        g.enableScissor(x0, 0, x1, height);
+        drawTerrain(g);
+        if (settings.grid) drawGrid(g);
+
+        String tooltip = null;
         // najlepsze rysujemy na koncu, zeby byly na wierzchu
         for (int i = shown.size() - 1; i >= 0; i--) {
             Finding f = shown.get(i);
             int sx = screenX(f.x()), sy = screenY(f.z());
-            if (sx < x0 - 5 || sx > x1 + 5 || sy < -5 || sy > height + 5) continue;
-            int r = f.equals(selected) ? 5 : 4;
-            g.fill(sx - r, sy - r, sx + r, sy + r, f.equals(selected) ? 0xFFFFFFFF : 0xFF000000);
-            g.fill(sx - r + 1, sy - r + 1, sx + r - 1, sy + r - 1, 0xFF000000 | f.signature().color);
-            if (scale >= 0.5) g.text(font, f.confidence() + "%", sx + 6, sy - 4, TEXT, true);
-            hits.add(new Hit(sx - 5, sy - 5, 10, 10, () -> selected = f));
-            if (Math.abs(mouseX - sx) <= 5 && Math.abs(mouseY - sy) <= 5) hovered = f;
+            if (!onMap(sx, sy)) continue;
+            marker(g, sx, sy, f.equals(selected) ? 4 : 3, f.signature().color, f.equals(selected));
+            if (settings.labels && settings.zoom >= 0.5) g.text(font, f.confidence() + "%", sx + 6, sy - 4, TEXT, true);
+            clickable(sx - 5, sy - 5, 10, 10, () -> select(f));
+            if (over(sx - 5, sy - 5, 10, 10)) tooltip = f.signature().name + " " + f.confidence() + "%";
         }
-
-        if (here() && minecraft.player != null) {
-            int sx = screenX(minecraft.player.getX()), sy = screenY(minecraft.player.getZ());
-            g.fill(sx - 3, sy - 1, sx + 3, sy + 1, 0xFFFFFFFF);
-            g.fill(sx - 1, sy - 3, sx + 1, sy + 3, 0xFFFFFFFF);
+        // ulubione widac zawsze, niezaleznie od filtrow
+        for (Mark m : scanner.favorites) {
+            if (!m.dimension().equals(viewDim)) continue;
+            int sx = screenX(m.x()), sy = screenY(m.z());
+            if (!onMap(sx, sy)) continue;
+            marker(g, sx, sy, 5, 0xFFD23F, m.equals(selectedMark));
+            g.text(font, "★", sx - 3, sy - 4, 0xFF000000, false);
+            clickable(sx - 6, sy - 6, 12, 12, () -> select(m));
+            if (over(sx - 6, sy - 6, 12, 12)) tooltip = "★ " + m.name() + " " + m.value() + "%";
         }
+        if (settings.showLogouts) {
+            for (Mark m : scanner.logouts) {
+                if (!m.dimension().equals(viewDim)) continue;
+                int sx = screenX(m.x()), sy = screenY(m.z());
+                if (!onMap(sx, sy)) continue;
+                g.fill(sx - 5, sy - 5, sx + 5, sy + 5, 0xC0000000);
+                g.text(font, "x", sx - 2, sy - 5, 0xFFFF5555, false);
+                if (settings.playerNames) g.text(font, m.name(), sx + 7, sy - 4, 0xFFFF8888, true);
+                clickable(sx - 5, sy - 5, 10, 10, () -> select(m));
+                if (over(sx - 5, sy - 5, 10, 10)) tooltip = "Logout: " + m.name() + ", " + ago(m.time());
+            }
+        }
+        if (settings.showPlayers && here()) {
+            for (Player p : minecraft.level.players()) {
+                if (p == minecraft.player) continue;
+                int sx = screenX(p.getX()), sy = screenY(p.getZ());
+                if (!onMap(sx, sy)) continue;
+                marker(g, sx, sy, 2, 0xFF8A3D, false);
+                String name = p.getGameProfile().name();
+                if (settings.playerNames) g.text(font, name, sx + 5, sy - 4, 0xFFFFB37A, true);
+                if (over(sx - 4, sy - 4, 8, 8)) tooltip = name + " (Y " + p.blockPosition().getY() + ")";
+            }
+        }
+        if (here()) drawSelf(g);
         g.disableScissor();
+        drawOverlay(g, tooltip);
+    }
 
-        int worldX = (int) Math.floor(centerX + (mouseX - (x0 + x1) / 2.0) / scale);
-        int worldZ = (int) Math.floor(centerZ + (mouseY - height / 2.0) / scale);
-        if (hovered != null) {
-            g.text(font, hovered.signature().name + " " + hovered.confidence() + "%", x0 + 4, 4, TEXT, true);
-        } else if (mouseX > x0 && mouseX < x1) {
-            g.text(font, "X " + worldX + "  Z " + worldZ, x0 + 4, 4, TEXT, true);
+    /** Strzalka w kierunku patrzenia z pulsujacym pierscieniem. */
+    private void drawSelf(GuiGraphicsExtractor g) {
+        int sx = screenX(minecraft.player.getX()), sy = screenY(minecraft.player.getZ());
+        double phase = (System.currentTimeMillis() % 1500) / 1500.0;
+        int r = 8 + (int) (phase * 10), alpha = (int) (220 * (1 - phase));
+        int ring = alpha << 24 | 0x00E5FF;
+        g.fill(sx - r, sy - r, sx + r, sy - r + 1, ring);
+        g.fill(sx - r, sy + r - 1, sx + r, sy + r, ring);
+        g.fill(sx - r, sy - r + 1, sx - r + 1, sy + r - 1, ring);
+        g.fill(sx + r - 1, sy - r + 1, sx + r, sy + r - 1, ring);
+
+        g.pose().pushMatrix();
+        g.pose().translate((float) sx, (float) sy);
+        g.pose().rotate((float) Math.toRadians(minecraft.player.getYRot() + 180));
+        // czarny obrys, potem jasny srodek; kazdy wiersz trojkata jest szerszy
+        for (int row = -9; row <= 7; row++) {
+            int half = (row + 9) / 2;
+            g.fill(-half - 1, row, half + 1, row + 1, 0xFF000000);
         }
-        if (viewData.isEmpty()) g.text(font, "Brak danych - pochodź po świecie", x0 + 4, height - 12, DIM, true);
+        for (int row = -7; row <= 5; row++) {
+            int half = (row + 7) / 2;
+            g.fill(-half, row, half, row + 1, 0xFF00E5FF);
+        }
+        g.pose().popMatrix();
     }
 
-    private void button(GuiGraphicsExtractor g, int x, int y, int w, String label, Runnable action) {
-        g.fill(x, y, x + w, y + 12, 0xFF2B2F3A);
-        g.text(font, font.plainSubstrByWidth(label, w - 4), x + 3, y + 2, TEXT, false);
-        hits.add(new Hit(x, y, w, 12, action));
+    private void drawOverlay(GuiGraphicsExtractor g, String tooltip) {
+        int x0 = LEFT, x1 = width - RIGHT;
+        if (over(x0, 0, x1 - x0, height)) {
+            int wx = (int) Math.floor(centerX + (mouseX - (x0 + x1) / 2.0) / settings.zoom);
+            int wz = (int) Math.floor(centerZ + (mouseY - height / 2.0) / settings.zoom);
+            String coords = "X " + wx + "  Z " + wz;
+            g.fill(x0 + 2, 2, x0 + 8 + font.width(coords), 14, 0xB0000000);
+            g.text(font, coords, x0 + 5, 4, TEXT, false);
+        }
+        // kompas i podzialka
+        g.text(font, "N", x1 - 12, 5, 0xFFFF6B6B, true);
+        g.text(font, "▲", x1 - 12, 14, TEXT, true);
+        int blocks = 16;
+        while (blocks * settings.zoom < 40) blocks *= 2;
+        int length = (int) (blocks * settings.zoom);
+        g.fill(x1 - 8 - length, height - 8, x1 - 8, height - 6, TEXT);
+        g.text(font, blocks + " m", x1 - 8 - length, height - 19, TEXT, true);
+        if (viewData.isEmpty()) g.text(font, "Brak danych - pochodź po świecie", x0 + 6, height - 30, DIM, true);
+        if (tooltip != null) {
+            int w = font.width(tooltip) + 8;
+            int tx = Math.min(mouseX + 8, x1 - w), ty = Math.max(16, mouseY - 14);
+            g.fill(tx, ty, tx + w, ty + 12, PANEL);
+            g.text(font, tooltip, tx + 4, ty + 2, TEXT, false);
+        }
     }
+
+    // --- lewy panel ---
 
     private void drawFilters(GuiGraphicsExtractor g) {
         g.fill(0, 0, LEFT, height, PANEL);
-        int y = 4;
+        g.fill(LEFT - 1, 0, LEFT, height, CARD);
+        int y = 3, w = LEFT - 9, half = (w - 2) / 2;
         for (Signature s : scanner.signatures) {
-            boolean on = !HIDDEN.contains(s.key);
-            g.fill(4, y + 1, 11, y + 8, on ? 0xFF000000 | s.color : 0xFF3A3D46);
-            g.text(font, font.plainSubstrByWidth(s.name.replace("Farma ", ""), LEFT - 18), 15, y, on ? TEXT : DIM, false);
-            hits.add(new Hit(0, y - 1, LEFT, 11, () -> {
-                if (!HIDDEN.remove(s.key)) HIDDEN.add(s.key);
-            }));
+            boolean on = !settings.hiddenTypes.contains(s.key);
+            if (over(0, y - 1, LEFT - 1, 11)) g.fill(0, y - 1, LEFT - 1, y + 10, HOVER);
+            g.fill(5, y + 1, 12, y + 8, on ? 0xFF000000 | s.color : CARD);
+            label(g, s.name.replace("Farma ", ""), 16, y, LEFT - 19, on ? TEXT : DIM);
+            clickable(0, y - 1, LEFT - 1, 11, () -> {
+                if (!settings.hiddenTypes.remove(s.key)) settings.hiddenTypes.add(s.key);
+            });
             y += 11;
         }
-        y += 4;
-        button(g, 4, y, LEFT - 8, "Min. pewność: " + THRESHOLDS[threshold] + "%",
-                () -> threshold = (threshold + 1) % THRESHOLDS.length);
-        button(g, 4, y += 14, LEFT - 8, "Wymiar: " + viewDim.replace("the_", ""), this::nextDimension);
-        button(g, 4, y += 14, LEFT - 8, "Na mnie", () -> {
-            if (!here()) nextDimensionTo(scanner.dimension);
-            centerOnPlayer();
+        y += 3;
+        slider(g, 4, y, w, "Pewność od " + settings.minConfidence + "%", settings.minConfidence / 99.0,
+                v -> settings.minConfidence = (int) Math.round(v * 99));
+        y += 20;
+        int max = Settings.DISTANCE_UNLIMITED;
+        String distance = settings.maxDistance >= max ? "bez limitu" : "do " + settings.maxDistance + " m";
+        // skala kwadratowa: dokladniej dla malych odleglosci
+        slider(g, 4, y, w, "Dystans " + distance, Math.sqrt((settings.maxDistance - 100.0) / (max - 100)),
+                v -> settings.maxDistance = v >= 0.999 ? max : 100 + (int) Math.round(v * v * (max - 100) / 50) * 50);
+        y += 21;
+        String sort = switch (settings.sort) {
+            case OCENA -> "najlepsze";
+            case ODLEGLOSC -> "najbliższe";
+            case PEWNOSC -> "pewność";
+        };
+        button(g, 4, y, w, "Sortuj: " + sort, false, () -> {
+            settings.sort = Settings.Sort.values()[(settings.sort.ordinal() + 1) % 3];
+            listScroll = 0;
         });
-        button(g, 4, y += 14, LEFT - 8, "Skan: " + (scanner.enabled ? "włączony" : "wyłączony"),
-                () -> scanner.enabled = !scanner.enabled);
-        button(g, 4, y += 14, LEFT - 8, "Przywróć ukryte", scanner::unignoreAll);
+        y += 14;
+        button(g, 4, y, half, "Gracze", settings.showPlayers, () -> settings.showPlayers = !settings.showPlayers);
+        button(g, 6 + half, y, half, "Logouty", settings.showLogouts, () -> settings.showLogouts = !settings.showLogouts);
+        y += 14;
+        int dim = Math.max(0, Arrays.asList(DIMENSIONS).indexOf(viewDim));
+        button(g, 4, y, half, DIMENSION_NAMES[dim], false, () -> showDimension(DIMENSIONS[(dim + 1) % 3]));
+        button(g, 6 + half, y, half, "Na mnie", false, () -> {
+            if (!viewDim.equals(scanner.dimension)) showDimension(scanner.dimension);
+            if (minecraft.player != null) centerOnPlayer();
+        });
+        y += 14;
+        button(g, 4, y, w, "Ustawienia", false,
+                () -> minecraft.gui.setScreen(new SettingsScreen(this, scanner)));
     }
 
-    private void nextDimension() {
-        int i = Arrays.asList(DIMENSIONS).indexOf(viewDim);
-        nextDimensionTo(DIMENSIONS[(i + 1) % DIMENSIONS.length]);
-    }
-
-    private void nextDimensionTo(String dim) {
+    private void showDimension(String dim) {
         viewDim = dim;
-        viewData = here() ? scanner.data : scanner.load(dim);
+        viewData = dim.equals(scanner.dimension) ? scanner.data : scanner.load(dim);
         selected = null;
+        selectedMark = null;
         listScroll = 0;
         lastDetect = 0;
     }
 
-    private void drawRanking(GuiGraphicsExtractor g) {
+    // --- prawy panel ---
+
+    private void drawList(GuiGraphicsExtractor g) {
         int x = width - RIGHT;
         g.fill(x, 0, width, height, PANEL);
-        List<Finding> shown = visible();
-        g.text(font, "Najlepsze spoty (" + shown.size() + ")", x + 4, 4, TEXT, false);
-        int rows = Math.max(1, (height - 18) / ROW);
-        listScroll = Math.max(0, Math.min(listScroll, shown.size() - rows));
-        for (int i = listScroll; i < Math.min(shown.size(), listScroll + rows); i++) {
-            Finding f = shown.get(i);
-            int y = 18 + (i - listScroll) * ROW;
-            if (f.equals(selected)) g.fill(x, y - 2, width, y + ROW - 2, 0xFF343A48);
-            g.fill(x + 3, y, x + 6, y + 18, 0xFF000000 | f.signature().color);
-            String title = (i + 1) + ". " + f.signature().name.replace("Farma ", "") + " " + f.confidence() + "%";
-            g.text(font, font.plainSubstrByWidth(title, RIGHT - 12), x + 9, y, TEXT, false);
-            String sub = distance(f) + (f.activity() < 0 ? "" : " działa " + f.activity() + "%");
-            g.text(font, font.plainSubstrByWidth(sub, RIGHT - 12), x + 9, y + 10, DIM, false);
-            hits.add(new Hit(x, y - 2, RIGHT, ROW, () -> {
-                selected = f;
-                centerX = f.x();
-                centerZ = f.z();
-            }));
+        g.fill(x, 0, x + 1, height, CARD);
+        List<Mark> favorites = scanner.favorites.stream().filter(m -> m.dimension().equals(viewDim)).toList();
+        int half = (RIGHT - 10) / 2;
+        button(g, x + 4, 3, half, "Spoty " + shown.size(), !favoritesTab, () -> {
+            favoritesTab = false;
+            listScroll = 0;
+        });
+        button(g, x + 6 + half, 3, half, "★ " + favorites.size(), favoritesTab, () -> {
+            favoritesTab = true;
+            listScroll = 0;
+        });
+
+        int size = favoritesTab ? favorites.size() : shown.size();
+        int rows = Math.max(1, (height - 20) / ROW);
+        listScroll = Math.max(0, Math.min(listScroll, size - rows));
+        for (int i = listScroll; i < Math.min(size, listScroll + rows); i++) {
+            int y = 19 + (i - listScroll) * ROW;
+            if (favoritesTab) {
+                Mark m = favorites.get(i);
+                row(g, y, m.color(), "★ " + m.name().replace("Farma ", "") + " " + m.value() + "%",
+                        distance(m.x(), m.z()), m.equals(selectedMark), () -> {
+                            select(m);
+                            centerX = m.x();
+                            centerZ = m.z();
+                        });
+            } else {
+                Finding f = shown.get(i);
+                String star = scanner.favoriteOf(viewDim, f) != null ? "★ " : (i + 1) + ". ";
+                String activity = f.activity() < 0 ? "" : " · działa " + f.activity() + "%";
+                row(g, y, f.signature().color, star + f.signature().name.replace("Farma ", "") + " " + f.confidence() + "%",
+                        distance(f.x(), f.z()) + activity, f.equals(selected), () -> {
+                            select(f);
+                            centerX = f.x();
+                            centerZ = f.z();
+                        });
+            }
+        }
+        if (size == 0) {
+            label(g, favoritesTab ? "Brak ulubionych" : "Nic nie pasuje", x + 8, 24, RIGHT - 12, DIM);
+            label(g, favoritesTab ? "Kliknij spot i ★" : "Zmień filtry", x + 8, 35, RIGHT - 12, DIM);
         }
     }
 
-    private String distance(Finding f) {
-        if (!here() || minecraft.player == null) return f.x() + " " + f.z();
-        return (int) Math.hypot(f.x() - minecraft.player.getX(), f.z() - minecraft.player.getZ()) + " m";
+    private void row(GuiGraphicsExtractor g, int y, int color, String title, String sub, boolean active, Runnable action) {
+        int x = width - RIGHT;
+        g.fill(x + 4, y, width - 4, y + ROW - 2, active ? HOVER : over(x, y, RIGHT, ROW - 2) ? 0xFF2A3040 : CARD);
+        g.fill(x + 4, y, x + 7, y + ROW - 2, 0xFF000000 | color);
+        label(g, title, x + 10, y + 2, RIGHT - 16, TEXT);
+        label(g, sub, x + 10, y + 12, RIGHT - 16, DIM);
+        clickable(x, y, RIGHT, ROW - 2, action);
+    }
+
+    private String distance(int x, int z) {
+        if (!here()) return x + " " + z;
+        return (int) Math.hypot(x - minecraft.player.getX(), z - minecraft.player.getZ()) + " m";
+    }
+
+    private static String ago(long time) {
+        long minutes = Math.max(0, (System.currentTimeMillis() - time) / 60_000);
+        if (minutes < 60) return minutes + " min temu";
+        if (minutes < 2880) return minutes / 60 + " godz. temu";
+        return minutes / 1440 + " dni temu";
+    }
+
+    // --- szczegoly ---
+
+    private void select(Finding f) {
+        selected = f;
+        selectedMark = null;
+    }
+
+    private void select(Mark m) {
+        selectedMark = m;
+        selected = null;
     }
 
     private void drawDetails(GuiGraphicsExtractor g) {
         Finding f = selected;
-        int lines = Math.min(f.reasons().size(), 8);
-        int x = LEFT + 4, w = width - LEFT - RIGHT - 8, h = 50 + lines * 10, y = height - h - 4;
+        Mark m = selectedMark;
+        boolean logout = m != null && scanner.logouts.contains(m);
+        if (m != null && !logout && !scanner.favorites.contains(m)) {
+            selectedMark = null;
+            return;
+        }
+        int lines = f == null ? 0 : Math.min(f.reasons().size(), 7);
+        int x = LEFT + 6, w = width - LEFT - RIGHT - 12, h = 52 + lines * 10, y = height - h - 24;
+        int color = f != null ? f.signature().color : m.color();
         g.fill(x, y, x + w, y + h, PANEL);
-        hits.add(new Hit(x, y, w, h, () -> {}));
-        g.text(font, f.signature().name, x + 4, y + 4, 0xFF000000 | f.signature().color, false);
-        g.text(font, "XYZ " + f.x() + " " + f.y() + " " + f.z(), x + 4, y + 14, TEXT, false);
-        String activity = f.activity() < 0 ? "za krótko" : f.activity() + "%";
-        g.text(font, "Pewność " + f.confidence() + "%  Działa: " + activity, x + 4, y + 24, TEXT, false);
-        for (int i = 0; i < lines; i++) {
-            g.text(font, font.plainSubstrByWidth(f.reasons().get(i), w - 8), x + 4, y + 36 + i * 10, DIM, false);
+        g.fill(x, y, x + w, y + 2, 0xFF000000 | color);
+        clickable(x, y, w, h, () -> {});
+
+        int px = f != null ? f.x() : m.x(), py = f != null ? f.y() : m.y(), pz = f != null ? f.z() : m.z();
+        String title = f != null ? f.signature().name : logout ? "Logout: " + m.name() : "★ " + m.name();
+        label(g, title, x + 5, y + 6, w - 24, 0xFF000000 | color);
+        label(g, "XYZ " + px + " " + py + " " + pz + "  (" + distance(px, pz) + ")", x + 5, y + 16, w - 8, TEXT);
+        String info = f != null
+                ? "Pewność " + f.confidence() + "%  Działa: " + (f.activity() < 0 ? "za krótko" : f.activity() + "%")
+                : logout ? "Wylogował się " + ago(m.time()) : "Zapisano " + ago(m.time()) + " przy " + m.value() + "%";
+        label(g, info, x + 5, y + 26, w - 8, TEXT);
+        for (int i = 0; i < lines; i++) label(g, f.reasons().get(i), x + 5, y + 38 + i * 10, w - 8, DIM);
+
+        int by = y + h - 14, bw = Math.min(52, (w - 14) / 3);
+        button(g, x + 4, by, bw, "Kopiuj", false,
+                () -> minecraft.keyboardHandler.setClipboard(px + " " + py + " " + pz));
+        if (f != null) {
+            boolean favorite = scanner.favoriteOf(viewDim, f) != null;
+            button(g, x + 7 + bw, by, bw, favorite ? "★ Usuń" : "★ Ulub.", favorite,
+                    () -> scanner.toggleFavorite(viewDim, f));
+            button(g, x + 10 + 2 * bw, by, bw, "Ukryj", false, () -> {
+                scanner.ignore(f.id());
+                selected = null;
+            });
+        } else {
+            button(g, x + 7 + bw, by, bw, "Usuń", false, () -> {
+                scanner.favorites.remove(m);
+                scanner.logouts.remove(m);
+                scanner.saveMarks();
+                selectedMark = null;
+            });
         }
-        int by = y + h - 13;
-        button(g, x + 4, by, 44, "Kopiuj",
-                () -> minecraft.keyboardHandler.setClipboard(f.x() + " " + f.y() + " " + f.z()));
-        button(g, x + 51, by, 38, "Ukryj", () -> {
-            scanner.ignore(f.id());
+        button(g, x + w - 16, y + 5, 12, "x", false, () -> {
             selected = null;
+            selectedMark = null;
         });
-        button(g, x + w - 16, y + 3, 12, "x", () -> selected = null);
+    }
+
+    // --- mysz ---
+
+    @Override
+    protected void clickedElsewhere(double x, double y) {
+        dragging = x > LEFT && x < width - RIGHT;
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        for (int i = hits.size() - 1; i >= 0; i--) {
-            Hit h = hits.get(i);
-            if (event.x() >= h.x && event.x() < h.x + h.w && event.y() >= h.y && event.y() < h.y + h.h) {
-                h.action.run();
-                return true;
-            }
-        }
-        dragging = event.x() > LEFT && event.x() < width - RIGHT;
-        return true;
-    }
-
-    @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+    protected void draggedElsewhere(double dx, double dy) {
         if (dragging) {
-            centerX -= dx / scale;
-            centerZ -= dy / scale;
+            centerX -= dx / settings.zoom;
+            centerZ -= dy / settings.zoom;
         }
-        return true;
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    protected void released() {
         dragging = false;
-        return true;
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
         if (x > width - RIGHT) {
             listScroll -= (int) Math.signum(vertical);
-        } else {
-            scale = Math.max(0.125, Math.min(4, scale * (vertical > 0 ? 1.25 : 0.8)));
+        } else if (x > LEFT) {
+            settings.zoom = Math.max(0.125, Math.min(4, settings.zoom * (vertical > 0 ? 1.25 : 0.8)));
         }
         return true;
     }

@@ -5,12 +5,14 @@ Mod kliencki: podczas eksploracji szuka baz i farm i pokazuje je na mapie. Klawi
 ## Skąd wziąć .jar
 1. Zakładka **Actions** w tym repozytorium, ostatni przebieg **build** z zielonym znaczkiem.
 2. Na dole, w sekcji **Artifacts**, pobierz `basescanner` i rozpakuj.
-3. Plik `basescanner-0.1.0.jar` wrzuć do `.minecraft/mods` razem z **Fabric API dla 26.3**
+3. Plik `basescanner-0.2.0.jar` wrzuć do `.minecraft/mods` razem z **Fabric API dla 26.3**
    (wcześniej zainstaluj Fabric Loader dla 26.3).
 
 ## Obsługa
 - przeciąganie: przesuwanie mapy, kółko: zoom (nad listą: przewijanie)
-- lewy panel: włączanie typów, minimalna pewność, wymiar
+- lewy panel: typy, suwaki pewności i dystansu, sortowanie, gracze, logout spoty, wymiar, ustawienia
+- **★** w szczegółach spotu dodaje go do ulubionych (widoczne zawsze, także w świecie)
+- logout spot powstaje, gdy gracz z Twojego zasięgu wyjdzie z serwera; znika po jego powrocie
 - kliknięcie znacznika lub pozycji w rankingu: powody oceny, kopiowanie współrzędnych, ukrywanie
 
 ## Co oznaczają liczby
